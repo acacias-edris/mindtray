@@ -1,0 +1,18 @@
+# Privacy boundary: Tier 4 free API MUST NEVER read secrets, local vaults, or screenshots
+.env
+.env.*
+!.env.example
+secrets/
+credentials/
+*.pem
+*.key
+*.sqlite
+*.db
+*.ics
+qa-screenshots/
+node_modules/
+dist/
+build/
+package-lock.json
+android/
+

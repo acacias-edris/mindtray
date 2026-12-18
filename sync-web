@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+OUT="../$(basename "$PWD")-web-sync.zip"
+rm -f "$OUT"
+zip -r "$OUT" . \
+  -x "node_modules/*" ".git/*" "dist/*" "build/*" ".vite/*" ".wrangler/*" \
+     "qa-screenshots/*" "android/*" ".env" ".env.*" "*.log" "*.sqlite" "*.db" "*.ics"
+echo "Created clean sync bundle: $OUT ($(du -h "$OUT" | cut -f1))"
+
