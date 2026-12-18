@@ -39,14 +39,14 @@ export interface DemoVoiceSnippet {
 export const DEMO_LOGICAL_CLOCK = {
   phaseLabel: "Monday Night",
   remainingLabel: "2h left",
-  subtext: "Quiet wind-down window · Keep only what matters tonight",
+  subtext: "Quiet wind-down window — keep only what matters tonight",
 } as const;
 
 export const DEMO_PINNED_TASK: DemoPinnedTask = {
   id: "task-insurance",
   title: "Renew car insurance",
   elapsedMinutes: 14,
-  note: "Policy PDF is in Downloads · No-claim bonus check",
+  note: "Policy PDF is in Downloads, ready for no-claim bonus check",
 };
 
 export const DEMO_MUST_DO_TASKS: DemoTask[] = [
@@ -61,14 +61,14 @@ export const DEMO_MUST_DO_TASKS: DemoTask[] = [
   {
     id: "task-atta",
     title: "Order 5 kg Atta & dal",
-    context: "Kitchen pantry · Quick delivery",
+    context: "Kitchen pantry restock",
     estimate: "4m",
     completed: false,
   },
   {
     id: "task-ac-filter",
     title: "Clean AC filter",
-    context: "Bedroom unit · Rinse & air-dry",
+    context: "Bedroom unit rinse & air-dry",
     estimate: "8m",
     completed: false,
   },
@@ -99,7 +99,7 @@ export const DEMO_TRIAGE_BACKLOG: DemoTask[] = [
   {
     id: "triage-4",
     title: "Refill RO filter log",
-    context: "Reverse tracker · 38 days ago",
+    context: "Last logged 38 days ago",
     estimate: "2m",
     completed: false,
   },
@@ -114,8 +114,8 @@ export const DEMO_TRIAGE_BACKLOG: DemoTask[] = [
 
 export const DEMO_EVENT_PREP: DemoEventPrep = {
   id: "event-doctor",
-  title: "Doctor Visit · Tue 11:00 AM",
-  timeLabel: "Dr. Rao · Indiranagar Clinic",
+  title: "Doctor Visit",
+  timeLabel: "Tue 11:00 AM at Indiranagar Clinic",
   countdownLabel: "in 9.5 hrs",
   items: [
     {
@@ -141,19 +141,19 @@ export const DEMO_VOICE_SNIPPETS: DemoVoiceSnippet[] = [
   {
     id: "voice-1",
     transcript: "Kal subah 8 baje milk lena hai",
-    routedTo: "Today · Morning Prep",
+    routedTo: "Today, Morning Prep",
     tag: "Personal",
   },
   {
     id: "voice-2",
     transcript: "Spare house keys hallway bowl mein rakhi hain",
-    routedTo: "Home Stash · Entryway",
+    routedTo: "Home Stash, Entryway",
     tag: "Home Stash",
   },
   {
     id: "voice-3",
     transcript: "Ghar ke liye 5 kg Atta aur dishwash gel add karo",
-    routedTo: "Household Groceries (Needs Airlock)",
+    routedTo: "Household Groceries (Shared)",
     tag: "Shared Airlock",
   },
 ];

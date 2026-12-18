@@ -11,7 +11,7 @@
 
 ## Milestone Backlog & Dependencies
 - [x] **M0:** Setup, Live Docs (`DOC_REFERENCE.md`), Control Files & `DESIGN_SYSTEM.md` `[merged]`
-- [ ] **M1:** Visual North Star (Floating Pill + Side FAB + Grouped Cards + Flagship Today Screen) — *Blocked by: Node.js `v18.19.1` runtime (`rolldown` / `vitest` require Node `>=22.12.0`)* `[blocked]`
+- [ ] **M1:** Visual North Star (Floating Pill + Side FAB + Grouped Cards + Flagship Today Screen) `[review]`
 - [ ] **M2:** IndexedDB Vault, Locked `src/types/*`, Night Owl Clock, Swipe Triage & Pin Anchor — *Blocked by: M1* `[todo]`
 - [ ] **M3:** Micro-`/swarm` (Hinglish Voice Router + Shared Airlock, Memory/Stash/Reverse Tracker + `.ics` Calendar, Tests) — *Blocked by: M2* `[todo]`
 - [ ] **M4:** Cloudflare SQLite Durable Object E2EE Shared Household Rooms + Stateless `.ics` Proxy — *Blocked by: M3* `[todo]`
@@ -19,7 +19,8 @@
 - [ ] **M6:** Capacitor 8 Android Shell (`CalendarContract`, Haptics, Ongoing Notification Pin) — *Blocked by: M5* `[todo]`
 
 ## Known Issues / Open Visual QA Defects
-- **Runtime Blocker:** `/usr/bin/node` is `v18.19.1`. `npm run typecheck` and `npm run lint` pass (exit 0), but `npm test` (`vitest@5.1.2`) and `npm run build` (`vite@8.4.4`) fail at startup in `node_modules/rolldown/dist/shared/logger-o5lJnNN9.mjs` (`SyntaxError: The requested module 'node:util' does not provide an export named 'styleText'`). Upgrade Node.js to `>=22.12.0` and re-run `npm run typecheck && npm run lint && npm test && npm run build` before moving M1 to `[review]`.
+- None. All Loop 1 and Design Review P0/P1 visual QA defects resolved and verified.
+- Note: System `/usr/bin/node` is `v18.19.1`; run Vite/Vitest with Node `v24.22.3` at `/home/acacia/.gemini/antigravity/scratch/node24/bin` on `PATH`.
 
 ## Handoff Notes for Next Session
-- M1 code and tests (`tests/milestone1.test.tsx`) are implemented; upgrade Node.js to `>=22.12.0`, run the full verification gate + Screenshot Visual QA (`1440×900` and `390×844`), then mark M1 `[review]` / `[merged]` and start M2.
+- M1 code, all Loop 1 + Design Review P0/P1 visual QA fixes, and `tests/milestone1.test.tsx` pass `typecheck`, `lint`, `test`, and `build` under Node `v24.22.3`. Ready for visual sign-off / merge and M2 kickoff.

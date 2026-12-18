@@ -1,4 +1,4 @@
-import { AlertCircle, Sparkles } from "lucide-react";
+import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { ExpressiveButton } from "./ExpressiveButton";
 
 export type ViewStateMode = "default" | "loading" | "empty" | "error";
@@ -24,12 +24,8 @@ export function StateBanner({
 }: StateBannerProps) {
   if (mode === "loading") {
     return (
-      <div
-        role="status"
-        aria-label="Loading MindTray"
-        className="space-y-4"
-      >
-        <div className="rounded-[24px] bg-[var(--surface-container-low)] p-4 border border-[var(--border-subtle)] space-y-2.5">
+      <div role="status" aria-label="Loading MindTray" className="space-y-4">
+        <div className="rounded-[24px] bg-[var(--surface-container-low)] p-4 space-y-2.5">
           <div className="h-3.5 w-28 rounded-full tonal-skeleton" />
           <div className="h-5 w-3/4 rounded-full tonal-skeleton" />
         </div>
@@ -47,10 +43,10 @@ export function StateBanner({
     return (
       <div
         role="status"
-        className="rounded-[24px] bg-[var(--surface-card)] border border-[var(--border-subtle)] p-6 text-center shadow-[var(--shadow-card)]"
+        className="rounded-[24px] bg-[var(--surface-card)] p-6 text-center"
       >
-        <div className="mx-auto mb-3 w-11 h-11 rounded-full bg-[var(--status-sage-soft)] text-[var(--status-sage)] flex items-center justify-center">
-          <Sparkles className="w-5 h-5" />
+        <div className="mx-auto mb-3 w-11 h-11 rounded-full bg-[var(--status-sage-soft)] text-[var(--status-sage)] grid place-items-center">
+          <CheckCircle2 className="w-5 h-5" />
         </div>
         <p className="text-[15px] font-semibold text-[var(--text-primary)]">
           {emptyTitle}
@@ -73,10 +69,10 @@ export function StateBanner({
   return (
     <div
       role="alert"
-      className="rounded-[24px] bg-[var(--status-clay-soft)] border border-[var(--border-subtle)] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+      className="rounded-[24px] bg-[var(--status-clay-soft)] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
     >
       <div className="flex items-start gap-3">
-        <span className="mt-0.5 flex-shrink-0 text-[var(--status-clay)]">
+        <span className="mt-0.5 shrink-0 text-[var(--status-clay)]">
           <AlertCircle className="w-5 h-5" />
         </span>
         <div>
@@ -94,7 +90,7 @@ export function StateBanner({
           variant="surface"
           size="sm"
           onClick={onRetry}
-          className="self-start sm:self-center flex-shrink-0"
+          className="self-start sm:self-center shrink-0"
         >
           Retry
         </ExpressiveButton>

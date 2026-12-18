@@ -1,32 +1,32 @@
-# CURRENT_TASK.md — Milestone 1: Visual North Star
+# CURRENT_TASK.md — Milestone 1 Visual QA Polish (Loop 1)
 
-## Execution Metadata
-- **Assigned Platform:** Google Antigravity Desktop App (`Gemini 4 Hydrogen`, `/effort Medium`)
-- **Execution Mode:** Single Agent
-- **Locked Contracts Being Created:** `src/styles/tokens.css`, `src/lib/motion.ts`
+## P0 Fixes
+- [x] **P0-1 (`TodayScreen.tsx`, `FloatingNavDock.tsx`):** Add `pb-[calc(116px+env(safe-area-inset-bottom))]` to the main scroll wrapper and add a fixed `z-30 pointer-events-none` linear bottom fade scrim (`bg-[linear-gradient(to_top,var(--surface-canvas)_55%,transparent)] h-28`) behind `FloatingNavDock` (`z-40`).
+- [x] **P0-2 (`FloatingTray.tsx`, `FloatingNavDock.tsx`):** Move `FloatingTray` scrim + sheet to `z-50` and hide/inert `FloatingNavDock` while a tray is open so the terracotta Mic FAB and nav pill never bleed out behind tray corners.
+- [x] **P0-3 (`tokens.css`, `FloatingNavDock.tsx`, `TodayScreen.tsx`, `EventChecklistCard.tsx`):** Add `--accent-terracotta-text` (`#9E3E1C` daylight / `#FFB092` night-owl) and `--status-amber-text` (`#8F510A` daylight / `#F5BA6B` night-owl) in `tokens.css` and apply to `11px–12px` active tab, eyebrow, and countdown labels to clear 4.5:1 WCAG AA.
+- [x] **P0-4 (`FloatingTray.tsx`, `App.tsx`):** Style the `Shared Airlock` preview row with `--status-amber-soft` fill, subtle amber border, and `--status-amber` / `--status-amber-text` icon and label.
+- [x] **P0-5 (`FloatingNavDock.tsx`, `EventChecklistCard.tsx`, `TodayScreen.tsx`):** Lock nav capsule to `h-[56px] p-1` with `h-full` tab buttons matching the `56px` Mic FAB height; enforce `min-h-[44px]` on all checklist row buttons, theme toggle, and QA state controls.
 
-## Objective
-Implement the Material 3 Expressive visual foundation and ONE flagship screen (**Today**) using realistic dummy data in `src/mocks/demoSeed.ts` so every spacing rhythm, spring animation, Daylight Paper / Night Owl theme toggle, and Floating Pill + Detached Side FAB layout can pass Screenshot Visual QA before wiring IndexedDB or sync.
+## P1 Fixes
+- [x] **P1-1 (`FloatingTray.tsx`):** Set `items-start` on tray header and `self-start shrink-0 w-11 h-11 rounded-full grid place-items-center` on the `×` close button.
+- [x] **P1-2 (`TodayScreen.tsx`):** Move the `STATE` QA preview switcher out of the hero fold into a discreet footer bar below content (or collapsible header QA chip).
+- [x] **P1-3 (`GroupedCard.tsx`, `FloatingTray.tsx`):** Enforce `gap-[3px]` in `GroupedCard.tsx`, remove per-card drop shadows, and render the 3 `FloatingTray` preview rows as a `GroupedCard` stack with `whitespace-nowrap` badges and truncated route text.
+- [x] **P1-4 (`GroupedCard.tsx`, `SingleTaskAnchor.tsx`, `EventChecklistCard.tsx`, `TodayScreen.tsx`):** Remove perimeter borders from elevated Night Owl cards (rely on tonal surface tokens) and fill the off-tray strip with `--surface-container`.
+- [x] **P1-5 (`TodayScreen.tsx`):** Fix mobile wrapping on the off-tray strip (`"5 parked off&#8209;tray"` + `whitespace-nowrap shrink-0` on `Triage 5 more →`).
+- [x] **P1-6 (`TodayScreen.tsx`, `SingleTaskAnchor.tsx`, `index.html`):** Fix `2h left` spacing with `[word-spacing:0.06em]`, make `14m` lowercase (`normal-case`) inside `SingleTaskAnchor.tsx`, and replace the default Vite favicon in `index.html` with an inline terracotta SVG icon.
 
-## Concrete Deliverables
-1. `src/styles/tokens.css` & `src/lib/motion.ts`: Exact Daylight Paper & Night Owl (`data-theme`) tokens plus mathematically converted M3 Expressive springs (`fastSpatial`, `defaultSpatial`, `slowSpatial`, `fastEffects`, `defaultEffects`).
-2. `src/components/ui/FloatingNavDock.tsx`: Detached warm tonal pill (`Today`, `Lists`, `Memory` with always-visible labels and `layoutId="nav-active-pill"` `fastSpatial` sliding indicator) + separate `56px` terracotta Side Voice Mic FAB (pill-to-squircle tap morph; opens a dummy Voice Capture preview tray).
-3. `src/components/ui/GroupedCard.tsx`, `ExpressiveButton.tsx`, `FloatingTray.tsx`, `StateBanner.tsx`: Android 16 `24px` outer / `6px` inner corner-morphing card list (dynamic reflow when checking off tasks) + Default, Loading, Empty, Error, and Focus-Visible states.
-4. `src/components/today/TodayScreen.tsx` + `SingleTaskAnchor.tsx` + `EventChecklistCard.tsx` + `src/mocks/demoSeed.ts`:
-   - Logical clock header (`Monday Night · 2h left`, `tabular-nums`) + instant Daylight/Night Owl toggle + non-intrusive state preview switch (Default / Loading / Empty / Error) for QA testing.
-   - Calm **Single-Task Pin Anchor** pill at top (`Working · 14m` with `@number-flow/react`).
-   - **Top 3 Must-Dos** grouped card list (interactive check-off with corner morphing + subtle `Triage 5 more` Reality Check trigger opening a visual `FloatingTray` preview).
-   - **Upcoming Event Prep** card (`Doctor Visit · Tue 11:00 AM` with `2/3` `@number-flow/react` progress bar and an inline `📍 Bedroom → Top Drawer` Home Stash badge on `Insurance Card`).
-   - Lightweight placeholder stubs for `Lists` and `Memory` tabs (so tab-switching spring glide works smoothly, while keeping full build scope strictly on `Today`).
-5. Desktop (`1440×900`) clean two-column calm layout (`max-w-[960px]`) and Mobile (`390×844`) 1-thumb layout with zero horizontal overflow and safe bottom clearance above the floating dock.
+# CURRENT_TASK.md — MindTray Design Review Fixes
 
-## Out of Scope (Do NOT Build Yet)
-- No IndexedDB writes, no WebCrypto/Durable Object networking, no live Web Speech API or `.ics` fetching.
+Source: Principal Product Designer critique of Desktop (1440×900) / Mobile (390×844) screenshots vs. DESIGN_SYSTEM.md (Daylight Paper + Night Owl themes).
 
-## Deterministic Definition of Done
-- [ ] `npm run typecheck` exits 0
-- [ ] `npm run lint` exits 0
-- [ ] `npm test` passes 100%
-- [ ] `npm run build` exits 0
-- [ ] Zero ad-hoc hex colors outside `src/styles/tokens.css`
+## P0 — Fix First
 
+- [x] **P0-1 — Grouped-card corner morph is missing.** Stacked Top-3 cards currently all use the same ~20px radius on all four corners with ~14px gaps. Implement per-position radii (first card: `24/24/6/6`, middle: `6/6/6/6`, last: `6/6/24/24`) and shrink gaps to the spec's `3px` so the stack reads as one grouped tray, not three separate cards.
+- [x] **P0-2 — Dev scaffolding is shipping as UI.** The `STATE: Default / Loading / Empty / Error` switcher is live in the main screen, and the Voice Capture Preview modal says "live routing arrives in Milestone 3." Strip both out of the user-facing build (gate the state switcher behind a dev-only flag/Storybook; remove roadmap language from copy).
+- [x] **P0-3 — Desktop layout doesn't honor the centered 960px frame.** Content hugs the left ~35% of the 1440px canvas, leaving a ~40%-of-viewport dead void on the right/bottom with the floating dock orphaned in empty space. Center the `max-w-[960px]` two-column frame (or fill it with real content) per spec.
+
+## P1 — Fix Next
+
+- [x] **P1-4 — Mobile dock has no safe-area clearance.** The floating nav sits flush to the viewport's bottom edge instead of the spec's `16px + env(safe-area-inset-bottom)`. Add the margin so it won't overlap the home-indicator gesture zone on a real device.
+- [x] **P1-5 — "AI-generated" tells undercut the anti-slop brief.** The ✨ sparkle icon on "Triage 5 more" is the most recognizable generic AI/magic glyph in UI today; swap it for a neutral inbox/tray icon. Also de-template the copy — nearly every line (header, subtitle, every card, every nav label) uses the identical "X · Y · Z" middle-dot chain, which reads as templated LLM output rather than a designed voice.
+- [x] **P1-6 — Completion-ratio treatment is inconsistent.** "Top 3 Must-Dos" shows a bare "0/3 done" text label while "Upcoming Prep" shows the same concept as a colored pill + progress bar. Pick one idiom and use it everywhere completion is displayed.

@@ -45,7 +45,7 @@ export function FloatingTray({
             exit={{ opacity: 0 }}
             transition={defaultEffects}
             onClick={onClose}
-            className="fixed inset-0 bg-[var(--scrim-tray)]"
+            className="fixed inset-0 z-50 bg-[var(--scrim-tray)]"
           />
 
           <motion.section
@@ -56,12 +56,12 @@ export function FloatingTray({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 24, scale: 0.97 }}
             transition={defaultSpatial}
-            className="relative z-10 w-full max-w-[460px] rounded-[28px] bg-[var(--surface-container-high)] border border-[var(--border-subtle)] shadow-[var(--shadow-dock)] p-5"
+            className="relative z-50 w-full max-w-[460px] rounded-[28px] bg-[var(--surface-container-high)] shadow-[var(--shadow-dock)] p-5"
           >
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--border-subtle)]" />
 
             <div className="flex items-start justify-between gap-3">
-              <div>
+              <div className="min-w-0">
                 <h2 className="text-[18px] font-bold tracking-[-0.02em] text-[var(--text-primary)]">
                   {title}
                 </h2>
@@ -78,7 +78,7 @@ export function FloatingTray({
                 onClick={onClose}
                 whileTap={{ scale: 0.92 }}
                 transition={fastSpatial}
-                className="w-11 h-11 rounded-full bg-[var(--surface-container-low)] text-[var(--text-secondary)] flex items-center justify-center cursor-pointer"
+                className="self-start shrink-0 w-11 h-11 rounded-full bg-[var(--surface-container-low)] text-[var(--text-secondary)] grid place-items-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </motion.button>

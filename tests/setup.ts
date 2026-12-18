@@ -1,4 +1,18 @@
 import "@testing-library/jest-dom/vitest";
+import { createElement } from "react";
+import { vi } from "vitest";
+
+vi.mock("@number-flow/react", () => ({
+  default: ({
+    value,
+    prefix = "",
+    suffix = "",
+  }: {
+    value: number | string;
+    prefix?: string;
+    suffix?: string;
+  }) => createElement("span", null, `${prefix}${value}${suffix}`),
+}));
 
 if (typeof window !== "undefined" && !window.matchMedia) {
   Object.defineProperty(window, "matchMedia", {
@@ -16,111 +30,39 @@ if (typeof window !== "undefined" && !window.matchMedia) {
   });
 }
 
-if (typeof Element !== "undefined" && !Element.prototype.animate) {
-  Element.prototype.animate = () =>
-    ({
-      finished: Promise.resolve(),
-      cancel: () => {},
-      play: () => {},
-      pause: () => {},
-      reverse: () => {},
-      finish: () => {},
-      onfinish: null,
-      oncancel: null,
-    }) as unknown as Animation;
-}
-import { afterEach } from "vitest";
-import { cleanup } from "@testing-library/react";
-
-afterEach(() => {
-  cleanup();
-});
-
 if (typeof globalThis.KeyframeEffect === "undefined") {
-  class MockKeyframeEffect {
-    target: Element | null;
-    keyframes: Keyframe[] | PropertyIndexedKeyframes | null;
-    options?: number | KeyframeEffectOptions;
-
-    constructor(
-      target: Element | null,
-      keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
-      options?: number | KeyframeEffectOptions
-    ) {
+  globalThis.KeyframeEffect = class KeyframeEffect {
+    target: Element | null = null;
+    constructor(target: Element | null) {
       this.target = target;
-      this.keyframes = keyframes;
-      this.options = options;
     }
-
-    getTiming() {
-      return { duration: 0, delay: 0, iterations: 1 };
-    }
-
-    getComputedTiming() {
-      return { duration: 0, delay: 0, activeDuration: 0, progress: 1 };
-    }
-  }
-  globalThis.KeyframeEffect = MockKeyframeEffect as unknown as typeof KeyframeEffect;
+  } as unknown as typeof KeyframeEffect;
 }
 
 if (typeof globalThis.Animation === "undefined") {
-  class MockAnimation {
-    effect: KeyframeEffect | null;
-    timeline: AnimationTimeline | null;
+  globalThis.Animation = class Animation {
+    finished = Promise.resolve(this);
+    startTime: number | null = null;
     currentTime: number | null = 0;
-    startTime: number | null = 0;
     playbackRate = 1;
-    playState: AnimationPlayState = "finished";
+    playState = "finished" as AnimationPlayState;
     onfinish: ((this: Animation, ev: AnimationPlaybackEvent) => unknown) | null = null;
     oncancel: ((this: Animation, ev: AnimationPlaybackEvent) => unknown) | null = null;
-    finished: Promise<this>;
-
-    constructor(effect: KeyframeEffect | null = null, timeline: AnimationTimeline | null = null) {
-      this.effect = effect;
-      this.timeline = timeline;
-      this.finished = Promise.resolve(this);
+    cancel() {}
+    play() {}
+    pause() {}
+    reverse() {}
+    finish() {}
+    commitStyles() {}
+    persist() {}
+    addEventListener() {}
+    removeEventListener() {}
+    dispatchEvent() {
+      return false;
     }
-
-    play() {
-      this.playState = "finished";
-    }
-    pause() {
-      this.playState = "paused";
-    }
-    cancel() {
-      this.playState = "idle";
-    }
-    finish() {
-      this.playState = "finished";
-    }
-    commitStyles() {
-      /* noop */
-    }
-    persist() {
-      /* noop */
-    }
-    addEventListener() {
-      /* noop */
-    }
-    removeEventListener() {
-      /* noop */
-    }
-  }
-  globalThis.Animation = MockAnimation as unknown as typeof Animation;
+  } as unknown as typeof Animation;
 }
 
 if (typeof Element !== "undefined" && !Element.prototype.animate) {
-  Element.prototype.animate = function animate(
-    keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
-    options?: number | KeyframeAnimationOptions
-  ) {
-    const effect = new KeyframeEffect(this, keyframes, options);
-    const anim = new Animation(effect);
-    anim.play();
-    return anim;
-  };
-}
-
-if (typeof Element !== "undefined" && !Element.prototype.getAnimations) {
-  Element.prototype.getAnimations = () => [];
+  Element.prototype.animate = () => new globalThis.Animation();
 }

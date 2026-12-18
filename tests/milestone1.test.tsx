@@ -8,7 +8,7 @@ afterEach(() => {
 });
 
 describe("Milestone 1: Visual North Star", () => {
-  it("renders the 3 labeled nav tabs and the detached Voice Mic FAB", () => {
+  it("renders the 3 labeled nav tabs and hides the dock when Voice Capture tray opens", () => {
     render(<App />);
 
     const nav = screen.getByRole("navigation", { name: "Primary navigation" });
@@ -23,6 +23,9 @@ describe("Milestone 1: Visual North Star", () => {
     expect(
       screen.getByRole("dialog", { name: "Voice Capture Preview" }),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("navigation", { name: "Primary navigation" }),
+    ).not.toBeInTheDocument();
   });
 
   it("updates grouped state and corner-morphing metadata when checking off a task", () => {
@@ -34,7 +37,12 @@ describe("Milestone 1: Visual North Star", () => {
     const initialItems = within(activeList).getAllByRole("listitem");
     expect(initialItems).toHaveLength(3);
     expect(initialItems[0]).toHaveAttribute("data-first", "true");
+    expect(initialItems[0]).toHaveAttribute("data-top-radius", "24");
+    expect(initialItems[0]).toHaveAttribute("data-bottom-radius", "6");
     expect(initialItems[1]).toHaveAttribute("data-top-radius", "6");
+    expect(initialItems[1]).toHaveAttribute("data-bottom-radius", "6");
+    expect(initialItems[2]).toHaveAttribute("data-top-radius", "6");
+    expect(initialItems[2]).toHaveAttribute("data-bottom-radius", "24");
 
     const firstTaskCheckbox = within(activeList).getByRole("checkbox", {
       name: /Renew car insurance/i,

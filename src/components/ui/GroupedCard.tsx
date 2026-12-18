@@ -57,7 +57,12 @@ export function GroupedCard({
       data-top-radius={topRadius}
       data-bottom-radius={bottomRadius}
       data-completed={String(completed)}
-      initial={false}
+      initial={{
+        borderTopLeftRadius: topRadius,
+        borderTopRightRadius: topRadius,
+        borderBottomLeftRadius: bottomRadius,
+        borderBottomRightRadius: bottomRadius,
+      }}
       animate={{
         borderTopLeftRadius: topRadius,
         borderTopRightRadius: topRadius,
@@ -65,7 +70,7 @@ export function GroupedCard({
         borderBottomRightRadius: bottomRadius,
       }}
       transition={defaultSpatial}
-      className={`border border-[var(--border-subtle)] shadow-[var(--shadow-card)] transition-colors ${
+      className={`transition-colors ${
         completed
           ? "bg-[var(--surface-container-low)]"
           : "bg-[var(--surface-card)]"
@@ -120,7 +125,7 @@ export function GroupedTaskRow({
             scale: completed ? 1 : 0.96,
           }}
           transition={fastSpatial}
-          className="flex-shrink-0 w-6 h-6 rounded-full border-2 flex items-center justify-center"
+          className="shrink-0 w-6 h-6 rounded-full border-2 flex items-center justify-center"
         >
           {completed && (
             <svg
@@ -156,7 +161,7 @@ export function GroupedTaskRow({
         </span>
 
         {trailing && (
-          <span className="flex-shrink-0 text-[12px] font-semibold text-[var(--text-secondary)] tabular-nums">
+          <span className="shrink-0 text-[12px] font-semibold text-[var(--text-secondary)] tabular-nums">
             {trailing}
           </span>
         )}
