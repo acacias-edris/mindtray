@@ -8,6 +8,8 @@ import type { AirlockStatus } from "../../types/voice";
 export interface SharedAirlockCardProps {
   action: ParsedVoiceAction;
   status?: AirlockStatus;
+  dispatchStatus?: "synced" | "queued" | "error";
+  dispatchedRoomName?: string;
   onConfirm?: (action: ParsedVoiceAction) => void;
   onDismiss?: (action: ParsedVoiceAction) => void;
   footerSlot?: ReactNode;
@@ -17,6 +19,8 @@ export interface SharedAirlockCardProps {
 export function SharedAirlockCard({
   action,
   status: controlledStatus,
+  dispatchStatus,
+  dispatchedRoomName,
   onConfirm,
   onDismiss,
   footerSlot,
@@ -135,6 +139,25 @@ export function SharedAirlockCard({
       {isPending && (
         <p className="mt-1.5 text-[12px] leading-[1.4] text-[var(--status-amber-text)]">
           Voice never auto-publishes to shared rooms. Confirm to share with your household.
+        </p>
+      )}
+
+      {isApproved && dispatchStatus && (
+        <p
+          role="status"
+          className={`mt-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+            dispatchStatus === "synced"
+              ? "bg-[var(--surface-card)] text-[var(--status-sage)]"
+              : dispatchStatus === "error"
+                ? "bg-[var(--status-clay-soft)] text-[var(--text-primary)]"
+                : "bg-[var(--status-amber-soft)] text-[var(--status-amber-text)] border border-[var(--status-amber-border)]"
+          }`}
+        >
+          {dispatchStatus === "synced"
+            ? `Encrypted & sent${dispatchedRoomName ? ` to ${dispatchedRoomName}` : ""}`
+            : dispatchStatus === "error"
+              ? "Saved locally — could not encrypt for room"
+              : `Encrypted & queued offline${dispatchedRoomName ? ` for ${dispatchedRoomName}` : ""}`}
         </p>
       )}
 

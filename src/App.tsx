@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ListChecks, RotateCcw, X } from "lucide-react";
+import { RotateCcw, X } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import { SharedRoomScreen } from "./components/lists/SharedRoomScreen";
 import { MemoryScreen, setLentToTag } from "./components/memory/MemoryScreen";
 import { TodayScreen, type AppTheme } from "./components/today/TodayScreen";
-import { ExpressiveButton } from "./components/ui/ExpressiveButton";
 import {
   FloatingNavDock,
   type NavTab,
 } from "./components/ui/FloatingNavDock";
-import { VoiceCaptureTray } from "./components/voice/VoiceCaptureTray";
+import {
+  VoiceCaptureTray,
+  type SharedDispatchFeedback,
+} from "./components/voice/VoiceCaptureTray";
+import { parseRoomLocation, type ParsedRoomLink } from "./lib/cryptoRoom";
 import {
   deleteReverseTracker,
   deleteStashItem,
@@ -21,8 +25,9 @@ import {
   putStashItem,
   putTask,
 } from "./lib/db";
-import { fastSpatial, slowSpatial } from "./lib/motion";
+import { fastSpatial } from "./lib/motion";
 import { getLogicalDate } from "./lib/nightOwl";
+import { dispatchAirlockActionToRoom } from "./lib/roomSync";
 import type { ParsedVoiceAction } from "./lib/voiceParser";
 import type { ReverseTracker, StashItem, Task } from "./types/domain";
 import type { AirlockItem } from "./types/voice";
@@ -34,10 +39,21 @@ interface UndoEntry {
 }
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<NavTab>("today");
+  const initialParsedRoom = (() => {
+    if (typeof window === "undefined") return null;
+    return parseRoomLocation(window.location.pathname, window.location.hash);
+  })();
+
+  const [activeTab, setActiveTab] = useState<NavTab>(
+    initialParsedRoom ? "lists" : "today",
+  );
+  const [pendingRoomLink, setPendingRoomLink] = useState<ParsedRoomLink | null>(
+    initialParsedRoom,
+  );
   const [theme, setTheme] = useState<AppTheme>("daylight");
   const [isVoiceTrayOpen, setIsVoiceTrayOpen] = useState(false);
   const [isTriageTrayOpen, setIsTriageTrayOpen] = useState(false);
+  const [isListsTrayOpen, setIsListsTrayOpen] = useState(false);
   const [vaultVersion, setVaultVersion] = useState(0);
 
   // Memory screen live IndexedDB state
@@ -54,6 +70,36 @@ export function App() {
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
   }, [theme]);
+
+  // Listen for `/r/:roomId#<seed>` route changes and enforce no-referrer on /r/* routes.
+  useEffect(() => {
+    const syncRoomRoute = () => {
+      const parsed = parseRoomLocation(
+        window.location.pathname,
+        window.location.hash,
+      );
+      if (parsed) {
+        let meta = document.querySelector<HTMLMetaElement>(
+          'meta[name="referrer"]',
+        );
+        if (!meta) {
+          meta = document.createElement("meta");
+          meta.setAttribute("name", "referrer");
+          document.head.appendChild(meta);
+        }
+        meta.setAttribute("content", "no-referrer");
+        setPendingRoomLink(parsed);
+        setActiveTab("lists");
+      }
+    };
+    syncRoomRoute();
+    window.addEventListener("popstate", syncRoomRoute);
+    window.addEventListener("hashchange", syncRoomRoute);
+    return () => {
+      window.removeEventListener("popstate", syncRoomRoute);
+      window.removeEventListener("hashchange", syncRoomRoute);
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -222,19 +268,42 @@ export function App() {
   );
 
   const handleConfirmSharedAction = useCallback(
-    async (action: ParsedVoiceAction) => {
+    async (action: ParsedVoiceAction): Promise<SharedDispatchFeedback> => {
       const now = Date.now();
+      let dispatchedRoomId = "household-default";
+      let dispatchedRoomName = action.roomHint ?? action.room ?? "Home Groceries";
+      let feedback: SharedDispatchFeedback = {
+        status: "queued",
+        roomName: dispatchedRoomName,
+      };
+
+      try {
+        const result = await dispatchAirlockActionToRoom(action);
+        dispatchedRoomId = result.roomId;
+        dispatchedRoomName = result.roomName;
+        feedback = {
+          status: result.status,
+          roomName: result.roomName,
+        };
+      } catch {
+        feedback = {
+          status: "error",
+          roomName: dispatchedRoomName,
+        };
+      }
+
       const airlockRecord: AirlockItem = {
         id: `airlock-${now}-${Math.random().toString(36).slice(2, 6)}`,
         status: "APPROVED",
         action,
-        roomId: "household-default",
-        roomName: action.roomHint ?? action.room ?? "Home Groceries",
+        roomId: dispatchedRoomId,
+        roomName: dispatchedRoomName,
         createdAt: now,
         resolvedAt: now,
       };
       await putAirlockItem(airlockRecord);
       bumpVault();
+      return feedback;
     },
     [bumpVault],
   );
@@ -357,7 +426,7 @@ export function App() {
     await handleAddStashItem({ name: task.title, room, spot, lentTo });
   };
 
-  const isAnyTrayOpen = isVoiceTrayOpen || isTriageTrayOpen;
+  const isAnyTrayOpen = isVoiceTrayOpen || isTriageTrayOpen || isListsTrayOpen;
 
   return (
     <MotionConfig reducedMotion="user">
@@ -374,34 +443,14 @@ export function App() {
           )}
 
           {activeTab === "lists" && (
-            <motion.section
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={slowSpatial}
-              aria-label="Lists preview"
-              className="mx-auto w-full max-w-[460px] px-4 pt-8 pb-[calc(116px+env(safe-area-inset-bottom))]"
-            >
-              <div className="rounded-[24px] bg-[var(--surface-card)] p-6">
-                <span className="inline-flex w-10 h-10 rounded-full bg-[var(--accent-terracotta-soft)] text-[var(--accent-terracotta-text)] items-center justify-center">
-                  <ListChecks className="w-5 h-5" />
-                </span>
-                <h1 className="mt-3 text-[22px] font-bold tracking-[-0.02em]">
-                  Lists & Shared Rooms
-                </h1>
-                <p className="mt-1.5 text-[14px] text-[var(--text-secondary)]">
-                  Household groceries, shared errands, and calm room trays stay neatly grouped here.
-                </p>
-                <div className="mt-4">
-                  <ExpressiveButton
-                    variant="tonal"
-                    size="sm"
-                    onClick={() => setActiveTab("today")}
-                  >
-                    Back to Today
-                  </ExpressiveButton>
-                </div>
-              </div>
-            </motion.section>
+            <SharedRoomScreen
+              theme={theme}
+              onToggleTheme={handleToggleTheme}
+              onTrayOpenChange={setIsListsTrayOpen}
+              vaultVersion={vaultVersion}
+              initialRoomLink={pendingRoomLink}
+              onConsumeInitialRoomLink={() => setPendingRoomLink(null)}
+            />
           )}
 
           {activeTab === "memory" && (
@@ -507,9 +556,7 @@ export function App() {
           onCommitPersonalAction={(action) =>
             void handleCommitPersonalAction(action)
           }
-          onConfirmSharedAction={(action) =>
-            void handleConfirmSharedAction(action)
-          }
+          onConfirmSharedAction={(action) => handleConfirmSharedAction(action)}
           onDismissSharedAction={(action) =>
             void handleDismissSharedAction(action)
           }

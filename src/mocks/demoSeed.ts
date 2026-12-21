@@ -144,6 +144,48 @@ export const DEMO_EVENT_PREP: DemoEventPrep = {
   ],
 };
 
+export interface DemoSharedRoomItem {
+  kind: "check_item" | "wish_request";
+  title: string;
+  qtyNote?: string;
+  linkUrl?: string;
+  state: "open" | "claimed" | "done";
+  claimedByName?: string;
+  claimedByColor?: "terracotta" | "sage" | "amber" | "clay" | "espresso";
+}
+
+export const DEMO_SHARED_ROOM_ITEMS: readonly DemoSharedRoomItem[] = [
+  {
+    kind: "check_item",
+    title: "5 kg Atta",
+    qtyNote: "Chakki fresh",
+    state: "open",
+  },
+  {
+    kind: "check_item",
+    title: "Amul Butter",
+    qtyNote: "500 g",
+    state: "claimed",
+    claimedByName: "Priya",
+    claimedByColor: "sage",
+  },
+  {
+    kind: "check_item",
+    title: "Filter Coffee Powder",
+    qtyNote: "250 g",
+    state: "done",
+    claimedByName: "Rohan",
+    claimedByColor: "terracotta",
+  },
+  {
+    kind: "wish_request",
+    title: "Cast iron dosa tawa",
+    qtyNote: "12 inch, pre-seasoned",
+    linkUrl: "https://example.com/cast-iron-tawa",
+    state: "open",
+  },
+];
+
 export const DEMO_VOICE_SNIPPETS: DemoVoiceSnippet[] = [
   {
     id: "voice-1",

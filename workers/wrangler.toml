@@ -1,0 +1,16 @@
+name = "mindtray-sync-worker"
+main = "src/index.ts"
+compatibility_date = "2026-12-18"
+
+# Privacy Invariant: /api/ics-proxy is strictly stateless and zero-log.
+# Do NOT enable request URL or payload logging on this Worker.
+
+[[durable_objects.bindings]]
+name = "HOUSEHOLD_ROOM"
+class_name = "HouseholdRoomDO"
+
+# Cloudflare Workers Free Plan requires SQLite-backed Durable Objects.
+# NOTE: Do NOT mix [[migrations]] with [exports.HouseholdRoomDO].
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["HouseholdRoomDO"]

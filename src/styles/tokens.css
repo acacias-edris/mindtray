@@ -15,6 +15,7 @@
   --accent-on-primary: #fffdf9;
   --status-sage: #3f7d58;
   --status-sage-soft: #e3f0e7;
+  --status-sage-text: #275a3c;
   --status-amber: #b86b11;
   --status-amber-soft: #faecd8;
   --status-amber-text: #8f510a;
@@ -45,6 +46,7 @@
   --accent-on-primary: #1c1512;
   --status-sage: #74b48c;
   --status-sage-soft: rgba(116, 180, 140, 0.18);
+  --status-sage-text: #95d4ad;
   --status-amber: #e6a14a;
   --status-amber-soft: rgba(230, 161, 74, 0.2);
   --status-amber-text: #f5ba6b;

@@ -37,6 +37,11 @@ import {
 } from "../../lib/voiceParser";
 import type { AirlockStatus } from "../../types/voice";
 
+export interface SharedDispatchFeedback {
+  status: "synced" | "queued" | "error";
+  roomName?: string;
+}
+
 export interface VoiceCaptureTrayProps {
   open: boolean;
   onClose: () => void;
@@ -45,7 +50,9 @@ export interface VoiceCaptureTrayProps {
   initialTranscript?: string;
   viewState?: ViewStateMode;
   onCommitPersonalAction?: (action: ParsedVoiceAction) => void;
-  onConfirmSharedAction?: (action: ParsedVoiceAction) => void;
+  onConfirmSharedAction?: (
+    action: ParsedVoiceAction,
+  ) => void | Promise<SharedDispatchFeedback | void>;
   onDismissSharedAction?: (action: ParsedVoiceAction) => void;
 }
 
@@ -183,6 +190,9 @@ export function VoiceCaptureTray({
   const [parseMs, setParseMs] = useState<number | null>(null);
   const [airlockStatuses, setAirlockStatuses] = useState<
     Record<string, AirlockStatus>
+  >({});
+  const [airlockDispatch, setAirlockDispatch] = useState<
+    Record<string, SharedDispatchFeedback>
   >({});
   const [savedIds, setSavedIds] = useState<Record<string, boolean>>({});
   const [flippedIds, setFlippedIds] = useState<Record<string, boolean>>({});
@@ -483,7 +493,22 @@ export function VoiceCaptureTray({
 
   const handleConfirmShared = (action: ParsedVoiceAction) => {
     setAirlockStatuses((prev) => ({ ...prev, [action.id]: "APPROVED" }));
-    onConfirmSharedAction?.(action);
+    const maybePromise = onConfirmSharedAction?.(action);
+    if (maybePromise && typeof (maybePromise as Promise<unknown>).then === "function") {
+      void (maybePromise as Promise<SharedDispatchFeedback | void>).then(
+        (feedback) => {
+          if (feedback) {
+            setAirlockDispatch((prev) => ({ ...prev, [action.id]: feedback }));
+          }
+        },
+        () => {
+          setAirlockDispatch((prev) => ({
+            ...prev,
+            [action.id]: { status: "error" },
+          }));
+        },
+      );
+    }
   };
 
   const handleDismissShared = (action: ParsedVoiceAction) => {
@@ -511,6 +536,7 @@ export function VoiceCaptureTray({
     setActions([]);
     setParseMs(null);
     setAirlockStatuses({});
+    setAirlockDispatch({});
     setSavedIds({});
     setFlippedIds({});
     setErrorMessage(null);
@@ -776,6 +802,8 @@ export function VoiceCaptureTray({
                           <SharedAirlockCard
                             action={action}
                             status={airlockStatuses[action.id] ?? "PENDING_CONFIRM"}
+                            dispatchStatus={airlockDispatch[action.id]?.status}
+                            dispatchedRoomName={airlockDispatch[action.id]?.roomName}
                             onConfirm={handleConfirmShared}
                             onDismiss={handleDismissShared}
                             footerSlot={renderReroutePills(action)}

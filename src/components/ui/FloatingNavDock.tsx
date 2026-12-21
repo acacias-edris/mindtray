@@ -40,7 +40,7 @@ export function FloatingNavDock({
       {/* Lightweight linear fade scrim for 120fps WebView scrolling */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-24 bg-[linear-gradient(to_top,var(--surface-canvas)_35%,transparent)]"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-24 bg-[linear-gradient(to_top,var(--surface-canvas)_40%,transparent)]"
       />
 
       <div
