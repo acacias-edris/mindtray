@@ -1,23 +1,28 @@
 import { useState } from "react";
 import { CalendarClock, MapPin } from "lucide-react";
 import { motion } from "motion/react";
+import { matchStashLocation } from "../../lib/calendarIcs";
 import { fastSpatial } from "../../lib/motion";
 import { formatDeadZoneDisambiguation } from "../../lib/nightOwl";
-import type { CalendarEvent } from "../../types/domain";
+import type { CalendarEvent, StashItem } from "../../types/domain";
 import { CompletionPill, CompletionProgressBar } from "../ui/CompletionMeter";
 
 interface EventChecklistCardProps {
   event: CalendarEvent;
   now: Date;
   rolloverHour?: number;
+  stashItems?: StashItem[];
   onToggleItem: (itemId: string) => void;
+  onOpenStash?: (stashItemId?: string) => void;
 }
 
 export function EventChecklistCard({
   event,
   now,
   rolloverHour = 4,
+  stashItems = [],
   onToggleItem,
+  onOpenStash,
 }: EventChecklistCardProps) {
   const [dayOffset, setDayOffset] = useState(0);
   const checkedCount = event.checklist.filter((item) => item.checked).length;
@@ -53,7 +58,7 @@ export function EventChecklistCard({
               <button
                 type="button"
                 onClick={() => setDayOffset((prev) => (prev === 0 ? 1 : 0))}
-                className="mt-1.5 min-h-[32px] px-2.5 py-1 rounded-full bg-[var(--status-amber-soft)] border border-[var(--status-amber-border)] text-[11px] font-semibold text-[var(--status-amber-text)] cursor-pointer tabular-nums"
+                className="mt-1.5 min-h-[44px] px-3 py-1.5 rounded-full bg-[var(--status-amber-soft)] border border-[var(--status-amber-border)] text-[11px] font-semibold text-[var(--status-amber-text)] cursor-pointer tabular-nums"
               >
                 {disambiguation.toggleLabel}
               </button>
@@ -73,43 +78,54 @@ export function EventChecklistCard({
       </div>
 
       <ul className="mt-3 flex flex-col gap-1">
-        {event.checklist.map((item) => (
-          <li key={item.id}>
-            <motion.button
-              type="button"
-              role="checkbox"
-              aria-checked={item.checked}
-              onClick={() => onToggleItem(item.id)}
-              whileTap={{ scale: 0.985 }}
-              transition={fastSpatial}
-              className="w-full min-h-[44px] px-2.5 py-2 rounded-[14px] flex items-center gap-3 text-left hover:bg-[var(--surface-container-low)] transition-colors cursor-pointer"
-            >
-              <span
-                aria-hidden="true"
-                className={`shrink-0 w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${
-                  item.checked
-                    ? "bg-[var(--status-sage)] border-[var(--status-sage)]"
-                    : "border-[var(--text-secondary)]"
-                }`}
-              >
-                {item.checked && (
-                  <svg
-                    viewBox="0 0 16 16"
-                    className="w-3 h-3 text-[var(--accent-on-primary)]"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.4"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M3.5 8.5L6.5 11.5L12.5 4.5" />
-                  </svg>
-                )}
-              </span>
+        {event.checklist.map((item) => {
+          const liveMatch =
+            stashItems.length > 0
+              ? matchStashLocation(item.label, stashItems)
+              : null;
+          const resolvedLocation =
+            liveMatch?.stashLocation ?? item.stashLocation;
+          const resolvedStashId = liveMatch?.stashItemId ?? item.stashItemId;
 
-              <span className="min-w-0 flex-1 flex flex-wrap items-center gap-2">
+          return (
+            <li
+              key={item.id}
+              className="flex items-center justify-between gap-2 rounded-[14px] hover:bg-[var(--surface-container-low)] transition-colors pr-1.5"
+            >
+              <motion.button
+                type="button"
+                role="checkbox"
+                aria-checked={item.checked}
+                onClick={() => onToggleItem(item.id)}
+                whileTap={{ scale: 0.985 }}
+                transition={fastSpatial}
+                className="min-w-0 flex-1 min-h-[44px] px-2.5 py-2 rounded-[14px] flex items-center gap-3 text-left cursor-pointer"
+              >
                 <span
-                  className={`text-[14px] font-medium ${
+                  aria-hidden="true"
+                  className={`shrink-0 w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${
+                    item.checked
+                      ? "bg-[var(--status-sage)] border-[var(--status-sage)]"
+                      : "border-[var(--text-secondary)]"
+                  }`}
+                >
+                  {item.checked && (
+                    <svg
+                      viewBox="0 0 16 16"
+                      className="w-3 h-3 text-[var(--accent-on-primary)]"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M3.5 8.5L6.5 11.5L12.5 4.5" />
+                    </svg>
+                  )}
+                </span>
+
+                <span
+                  className={`text-[14px] font-medium truncate ${
                     item.checked
                       ? "line-through text-[var(--text-secondary)]"
                       : "text-[var(--text-primary)]"
@@ -117,17 +133,28 @@ export function EventChecklistCard({
                 >
                   {item.label}
                 </span>
+              </motion.button>
 
-                {item.stashLocation && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--surface-container-low)] text-[11px] font-semibold text-[var(--text-secondary)]">
-                    <MapPin className="w-3 h-3 text-[var(--accent-terracotta-text)]" />
-                    <span>{item.stashLocation}</span>
+              {resolvedLocation &&
+                (onOpenStash ? (
+                  <button
+                    type="button"
+                    onClick={() => onOpenStash(resolvedStashId)}
+                    aria-label={`Locate ${item.label} at ${resolvedLocation}`}
+                    className="shrink-0 max-w-[175px] min-h-[44px] inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[var(--surface-container)] hover:bg-[var(--accent-terracotta-soft)] text-[11px] font-semibold text-[var(--text-secondary)] hover:text-[var(--accent-terracotta-text)] transition-colors cursor-pointer"
+                  >
+                    <MapPin className="w-3 h-3 shrink-0 text-[var(--accent-terracotta-text)]" />
+                    <span className="truncate">{resolvedLocation}</span>
+                  </button>
+                ) : (
+                  <span className="shrink-0 max-w-[175px] inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--surface-container-low)] text-[11px] font-semibold text-[var(--text-secondary)]">
+                    <MapPin className="w-3 h-3 shrink-0 text-[var(--accent-terracotta-text)]" />
+                    <span className="truncate">{resolvedLocation}</span>
                   </span>
-                )}
-              </span>
-            </motion.button>
-          </li>
-        ))}
+                ))}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

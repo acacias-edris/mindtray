@@ -20,13 +20,18 @@ export function FloatingTray({
 }: FloatingTrayProps) {
   useEffect(() => {
     if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         onClose();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [open, onClose]);
 
   return (
@@ -56,7 +61,7 @@ export function FloatingTray({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 24, scale: 0.97 }}
             transition={defaultSpatial}
-            className="relative z-50 w-full max-w-[460px] rounded-[28px] bg-[var(--surface-container-high)] shadow-[var(--shadow-dock)] p-5"
+            className="relative z-50 w-full max-w-[460px] max-h-[calc(100dvh-64px)] overflow-y-auto overscroll-contain rounded-[28px] bg-[var(--surface-container-high)] shadow-[var(--shadow-dock)] p-5"
           >
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--border-subtle)]" />
 

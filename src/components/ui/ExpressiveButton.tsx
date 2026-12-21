@@ -19,9 +19,9 @@ interface ExpressiveButtonProps {
 
 const VARIANT_CLASSES: Record<ExpressiveButtonVariant, string> = {
   primary:
-    "bg-[var(--accent-terracotta)] text-[var(--accent-on-primary)] shadow-[var(--shadow-card)]",
+    "bg-[var(--accent-terracotta)] text-[var(--accent-on-primary)] shadow-[var(--shadow-card)] disabled:bg-[var(--surface-container)] disabled:text-[var(--text-secondary)] disabled:shadow-none disabled:opacity-100",
   tonal:
-    "bg-[var(--accent-terracotta-soft)] text-[var(--accent-terracotta)]",
+    "bg-[var(--accent-terracotta-soft)] text-[var(--accent-terracotta-text)] disabled:bg-[var(--surface-container)] disabled:text-[var(--text-secondary)] disabled:opacity-100",
   surface:
     "bg-[var(--surface-container)] text-[var(--text-primary)] border border-[var(--border-subtle)]",
   ghost:

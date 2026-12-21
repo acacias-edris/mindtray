@@ -1,32 +1,26 @@
-# CURRENT_TASK.md — Milestone 1 Visual QA Polish (Loop 1)
+# CURRENT_TASK.md — Milestone 3 Visual QA Polish (Loop 1)
+
+## Execution Metadata
+- **Platform:** Google Antigravity Desktop App
+- **Model & Effort Tier:** `Gemini Helium` (`/effort Medium`)
+- **Execution Mode:** `/goal`
+- **Locked Contracts (READ-ONLY):** `src/types/*`, `src/lib/motion.ts`
 
 ## P0 Fixes
-- [x] **P0-1 (`TodayScreen.tsx`, `FloatingNavDock.tsx`):** Add `pb-[calc(116px+env(safe-area-inset-bottom))]` to the main scroll wrapper and add a fixed `z-30 pointer-events-none` linear bottom fade scrim (`bg-[linear-gradient(to_top,var(--surface-canvas)_55%,transparent)] h-28`) behind `FloatingNavDock` (`z-40`).
-- [x] **P0-2 (`FloatingTray.tsx`, `FloatingNavDock.tsx`):** Move `FloatingTray` scrim + sheet to `z-50` and hide/inert `FloatingNavDock` while a tray is open so the terracotta Mic FAB and nav pill never bleed out behind tray corners.
-- [x] **P0-3 (`tokens.css`, `FloatingNavDock.tsx`, `TodayScreen.tsx`, `EventChecklistCard.tsx`):** Add `--accent-terracotta-text` (`#9E3E1C` daylight / `#FFB092` night-owl) and `--status-amber-text` (`#8F510A` daylight / `#F5BA6B` night-owl) in `tokens.css` and apply to `11px–12px` active tab, eyebrow, and countdown labels to clear 4.5:1 WCAG AA.
-- [x] **P0-4 (`FloatingTray.tsx`, `App.tsx`):** Style the `Shared Airlock` preview row with `--status-amber-soft` fill, subtle amber border, and `--status-amber` / `--status-amber-text` icon and label.
-- [x] **P0-5 (`FloatingNavDock.tsx`, `EventChecklistCard.tsx`, `TodayScreen.tsx`):** Lock nav capsule to `h-[56px] p-1` with `h-full` tab buttons matching the `56px` Mic FAB height; enforce `min-h-[44px]` on all checklist row buttons, theme toggle, and QA state controls.
+- [x] **P0-1 (`src/components/voice/VoiceCaptureTray.tsx`, `src/components/ui/FloatingTray.tsx`):** Remove the nested empty-state card and duplicate `Try 1:45 AM Hinglish note` button (keep one `Try 1:45 AM sample` chip and a 1-line helper hint when empty); compact the mic area (`py-3`) and textarea (`rows={2} min-h-[68px]`); enforce `max-h-[calc(100dvh-64px)] overflow-y-auto overscroll-contain` on `FloatingTray` so routed Task + Stash + amber `SharedAirlockCard` never clip off-screen.
+- [x] **P0-2 (`src/components/ui/ExpressiveButton.tsx`, `src/components/voice/VoiceCaptureTray.tsx`, `src/components/memory/MemoryScreen.tsx`, `src/components/memory/ReverseTrackerRow.tsx`):** Style disabled primary buttons with `disabled:bg-[var(--surface-container)] disabled:text-[var(--text-secondary)] disabled:opacity-100` instead of translucent terracotta + white text; switch all `--accent-terracotta-soft` pill text/icons to `var(--accent-terracotta-text)` for >= 4.5:1 WCAG AA contrast.
+- [x] **P0-3 (`src/components/voice/VoiceCaptureTray.tsx`):** Render the idle Voice Mic as a solid `w-16 h-16 rounded-[22px] bg-[var(--accent-terracotta)] text-[var(--accent-on-primary)]` squircle; morph into the rotating audio-reactive 8-lobe scalloped cookie only while `isRecording` is `true`.
+- [x] **P0-4 (`src/components/ui/FloatingTray.tsx`, `src/components/memory/MemoryScreen.tsx`, `src/components/ui/FloatingNavDock.tsx`):** Deepen `FloatingTray` scrim (`rgba(23,20,18,0.48)` daylight / `rgba(0,0,0,0.68)` night-owl) and lock body scroll while open; enforce `pb-[calc(124px+env(safe-area-inset-bottom))]` on `MemoryScreen`; tighten `FloatingNavDock` scrim to `h-24 bg-[linear-gradient(to_top,var(--surface-canvas)_35%,transparent)]`.
+- [x] **P0-5 (`src/components/memory/MemoryScreen.tsx`, `src/components/memory/ReverseTrackerRow.tsx`):** Enforce `min-h-[44px]` on `+ Add`, `Just Did It`, `Lent To`, search input, and completed-task suggestion chips, and `w-11 h-11 shrink-0` on the circular backdate button.
 
 ## P1 Fixes
-- [x] **P1-1 (`FloatingTray.tsx`):** Set `items-start` on tray header and `self-start shrink-0 w-11 h-11 rounded-full grid place-items-center` on the `×` close button.
-- [x] **P1-2 (`TodayScreen.tsx`):** Move the `STATE` QA preview switcher out of the hero fold into a discreet footer bar below content (or collapsible header QA chip).
-- [x] **P1-3 (`GroupedCard.tsx`, `FloatingTray.tsx`):** Enforce `gap-[3px]` in `GroupedCard.tsx`, remove per-card drop shadows, and render the 3 `FloatingTray` preview rows as a `GroupedCard` stack with `whitespace-nowrap` badges and truncated route text.
-- [x] **P1-4 (`GroupedCard.tsx`, `SingleTaskAnchor.tsx`, `EventChecklistCard.tsx`, `TodayScreen.tsx`):** Remove perimeter borders from elevated Night Owl cards (rely on tonal surface tokens) and fill the off-tray strip with `--surface-container`.
-- [x] **P1-5 (`TodayScreen.tsx`):** Fix mobile wrapping on the off-tray strip (`"5 parked off&#8209;tray"` + `whitespace-nowrap shrink-0` on `Triage 5 more →`).
-- [x] **P1-6 (`TodayScreen.tsx`, `SingleTaskAnchor.tsx`, `index.html`):** Fix `2h left` spacing with `[word-spacing:0.06em]`, make `14m` lowercase (`normal-case`) inside `SingleTaskAnchor.tsx`, and replace the default Vite favicon in `index.html` with an inline terracotta SVG icon.
+- [x] **P1-1 (`src/components/voice/VoiceCaptureTray.tsx`, `src/components/memory/MemoryScreen.tsx`):** Remove nested beige mic container background and nested empty-state card; replace the sparkles icon on `Route Note` with `CornerDownLeft` or `ArrowUpRight`; remove the green checkmark from empty state; collapse `SAVE COMPLETED TASK TO STASH` into a single-row tonal strip (`rounded-[20px] bg-[var(--surface-container-low)] px-3.5 py-2`).
+- [x] **P1-2 (`src/components/memory/ReverseTrackerRow.tsx`):** Replace duplicate `21d / 30d` / `38d / 90d` copy with `Every 30d` / `Every 90d` (`tabular-nums`) and apply `min-w-0 flex-1` + `gap-3 items-center` so mobile metadata never crowds the backdate button.
+- [x] **P1-3 (`src/components/memory/MemoryScreen.tsx`):** Shorten Stash search placeholder to `Search charger, chabi, passport` with `min-w-0 flex-1 text-sm` so it never truncates mid-ellipsis on `390px`.
+- [x] **P1-4 (`src/components/memory/MemoryScreen.tsx`):** Restyle section `+ Add` triggers to neutral tonal `bg-[var(--surface-container)] text-[var(--text-primary)]` pills so `Just Did It` holds clear terracotta hierarchy.
+- [x] **P1-5 (`src/App.tsx`, `src/components/memory/MemoryScreen.tsx`):** Add the Daylight/Night Owl theme toggle button (`min-h-[44px] min-w-[44px]`) to the top-right header of `MemoryScreen` matching `TodayScreen`.
 
-# CURRENT_TASK.md — MindTray Design Review Fixes
+## Definition of Done
+- [x] `npm run typecheck && npm run lint && npm test && npm run build` exits 0
+- [ ] Re-capture `m3-mobile-memory.png` and `m3-mobile-voice-airlock.png` (WITH `Try 1:45 AM sample` triggered so the live amber `SharedAirlockCard` is visible) plus `m3-mobile-memory-nightowl.png`
 
-Source: Principal Product Designer critique of Desktop (1440×900) / Mobile (390×844) screenshots vs. DESIGN_SYSTEM.md (Daylight Paper + Night Owl themes).
-
-## P0 — Fix First
-
-- [x] **P0-1 — Grouped-card corner morph is missing.** Stacked Top-3 cards currently all use the same ~20px radius on all four corners with ~14px gaps. Implement per-position radii (first card: `24/24/6/6`, middle: `6/6/6/6`, last: `6/6/24/24`) and shrink gaps to the spec's `3px` so the stack reads as one grouped tray, not three separate cards.
-- [x] **P0-2 — Dev scaffolding is shipping as UI.** The `STATE: Default / Loading / Empty / Error` switcher is live in the main screen, and the Voice Capture Preview modal says "live routing arrives in Milestone 3." Strip both out of the user-facing build (gate the state switcher behind a dev-only flag/Storybook; remove roadmap language from copy).
-- [x] **P0-3 — Desktop layout doesn't honor the centered 960px frame.** Content hugs the left ~35% of the 1440px canvas, leaving a ~40%-of-viewport dead void on the right/bottom with the floating dock orphaned in empty space. Center the `max-w-[960px]` two-column frame (or fill it with real content) per spec.
-
-## P1 — Fix Next
-
-- [x] **P1-4 — Mobile dock has no safe-area clearance.** The floating nav sits flush to the viewport's bottom edge instead of the spec's `16px + env(safe-area-inset-bottom)`. Add the margin so it won't overlap the home-indicator gesture zone on a real device.
-- [x] **P1-5 — "AI-generated" tells undercut the anti-slop brief.** The ✨ sparkle icon on "Triage 5 more" is the most recognizable generic AI/magic glyph in UI today; swap it for a neutral inbox/tray icon. Also de-template the copy — nearly every line (header, subtitle, every card, every nav label) uses the identical "X · Y · Z" middle-dot chain, which reads as templated LLM output rather than a designed voice.
-- [x] **P1-6 — Completion-ratio treatment is inconsistent.** "Top 3 Must-Dos" shows a bare "0/3 done" text label while "Upcoming Prep" shows the same concept as a colored pill + progress bar. Pick one idiom and use it everywhere completion is displayed.

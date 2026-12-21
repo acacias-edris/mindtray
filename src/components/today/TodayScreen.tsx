@@ -1,10 +1,31 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { ArrowRight, Inbox, Moon, Pin, Plus, Sun } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type DragEvent,
+  type FormEvent,
+} from "react";
+import {
+  ArrowRight,
+  CalendarPlus,
+  Inbox,
+  Moon,
+  Pin,
+  Plus,
+  Sun,
+  Upload,
+} from "lucide-react";
 import { motion } from "motion/react";
+import { parseIcsEvents, suggestPrepChecklist } from "../../lib/calendarIcs";
 import {
   getAllCalendarEvents,
+  getAllStashItems,
   getAllTasks,
   getSettings,
+  putCalendarEvent,
   putTask,
   saveSettings,
   seedDemoData,
@@ -22,6 +43,7 @@ import {
 import type {
   AppTheme,
   CalendarEvent,
+  StashItem,
   Task,
   UserSettings,
 } from "../../types/domain";
@@ -40,6 +62,8 @@ interface TodayScreenProps {
   theme: AppTheme;
   onToggleTheme: () => void;
   onTrayOpenChange?: (open: boolean) => void;
+  vaultVersion?: number;
+  onOpenMemory?: () => void;
 }
 
 const QA_MODES: { id: ViewStateMode; label: string }[] = [
@@ -53,10 +77,13 @@ export function TodayScreen({
   theme,
   onToggleTheme,
   onTrayOpenChange,
+  vaultVersion = 0,
+  onOpenMemory,
 }: TodayScreenProps) {
   const [now, setNow] = useState(() => new Date());
   const [tasks, setTasks] = useState<Task[]>([]);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [stashItems, setStashItems] = useState<StashItem[]>([]);
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -65,6 +92,11 @@ export function TodayScreen({
   );
   const [isTriageOpen, setIsTriageOpen] = useState(false);
   const [newTaskTitle, setNewTaskTitle] = useState("");
+  const [quickEventTitle, setQuickEventTitle] = useState("");
+  const [isDragOverIcs, setIsDragOverIcs] = useState(false);
+  const [icsStatus, setIcsStatus] = useState<string | null>(null);
+  const [icsError, setIcsError] = useState<string | null>(null);
+  const icsInputRef = useRef<HTMLInputElement | null>(null);
 
   const showQaSwitcher = import.meta.env.DEV;
   const rolloverHour = settings?.rolloverHour ?? DEFAULT_ROLLOVER_HOUR;
@@ -84,13 +116,16 @@ export function TodayScreen({
   const loadVault = useCallback(async () => {
     try {
       setErrorMessage(null);
-      const [loadedTasks, loadedEvents, loadedSettings] = await Promise.all([
-        getAllTasks(),
-        getAllCalendarEvents(),
-        getSettings(),
-      ]);
+      const [loadedTasks, loadedEvents, loadedStash, loadedSettings] =
+        await Promise.all([
+          getAllTasks(),
+          getAllCalendarEvents(),
+          getAllStashItems(),
+          getSettings(),
+        ]);
       setTasks(loadedTasks);
       setEvents(loadedEvents);
+      setStashItems(loadedStash);
       setSettings(loadedSettings);
     } catch {
       setErrorMessage("Could not open your local MindTray vault.");
@@ -101,7 +136,7 @@ export function TodayScreen({
 
   useEffect(() => {
     void loadVault();
-  }, [loadVault]);
+  }, [loadVault, vaultVersion]);
 
   const setTriageOpen = (open: boolean) => {
     setIsTriageOpen(open);
@@ -131,7 +166,13 @@ export function TodayScreen({
     return tasks.find((t) => t.id === pinnedId && !t.completed) ?? null;
   }, [tasks, settings]);
 
-  const nextEvent = events[0] ?? null;
+  const nextEvent = useMemo(() => {
+    if (events.length === 0) return null;
+    const nowMs = now.getTime();
+    return (
+      events.find((ev) => ev.startAt >= nowMs - 3_600_000) ?? events[0] ?? null
+    );
+  }, [events, now]);
 
   const isVaultEmpty =
     !isLoading && !errorMessage && tasks.length === 0 && events.length === 0;
@@ -251,6 +292,88 @@ export function TodayScreen({
     const updated = await toggleEventChecklistItem(eventId, itemId);
     if (!updated) return;
     setEvents((prev) => prev.map((ev) => (ev.id === eventId ? updated : ev)));
+  };
+
+  const importIcsText = async (icsText: string) => {
+    try {
+      setIcsError(null);
+      setIcsStatus(null);
+      const parsed = parseIcsEvents(icsText);
+      if (parsed.length === 0) {
+        setIcsError("No active events found in that .ics file.");
+        return;
+      }
+
+      const timestamp = Date.now();
+      const imported: CalendarEvent[] = [];
+      for (const ev of parsed) {
+        const checklist = suggestPrepChecklist(ev.title, stashItems);
+        const calendarEvent: CalendarEvent = {
+          id: `ics-${ev.uid || timestamp}-${Math.random().toString(36).slice(2, 6)}`,
+          title: ev.title,
+          startAt: ev.startAt,
+          endAt: ev.endAt,
+          location: ev.location,
+          source: "ics",
+          externalId: ev.uid,
+          checklist,
+          createdAt: timestamp,
+          updatedAt: timestamp,
+        };
+        await putCalendarEvent(calendarEvent);
+        imported.push(calendarEvent);
+      }
+
+      const refreshed = await getAllCalendarEvents();
+      setEvents(refreshed);
+      setIcsStatus(
+        `Imported ${imported.length} ${imported.length === 1 ? "event" : "events"} with prep checklists.`,
+      );
+    } catch {
+      setIcsError("Could not read that .ics file. Try exporting a fresh calendar file.");
+    }
+  };
+
+  const handleIcsFile = async (file: File | undefined) => {
+    if (!file) return;
+    const text = await file.text();
+    await importIcsText(text);
+  };
+
+  const handleIcsInputChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    void handleIcsFile(file);
+  };
+
+  const handleIcsDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setIsDragOverIcs(false);
+    const file = event.dataTransfer.files?.[0];
+    void handleIcsFile(file);
+  };
+
+  const handleQuickAddEvent = async (event: FormEvent) => {
+    event.preventDefault();
+    const title = quickEventTitle.trim();
+    if (!title) return;
+    const timestamp = Date.now();
+    const startAt = timestamp + 3 * 3_600_000;
+    const newEvent: CalendarEvent = {
+      id: `event-${timestamp}-${Math.random().toString(36).slice(2, 6)}`,
+      title,
+      startAt,
+      source: "manual",
+      checklist: suggestPrepChecklist(title, stashItems),
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+    await putCalendarEvent(newEvent);
+    setQuickEventTitle("");
+    setIcsError(null);
+    setIcsStatus(`Added “${title}” with prep checklist.`);
+    const refreshed = await getAllCalendarEvents();
+    setEvents(refreshed);
   };
 
   return (
@@ -478,7 +601,7 @@ export function TodayScreen({
             </div>
           </div>
 
-          {/* Right Column (Desktop Rail): Pin Anchor + Upcoming Event Prep */}
+          {/* Right Column (Desktop Rail): Pin Anchor + Upcoming Event Prep + .ics Import */}
           <div className="space-y-4">
             <h2 className="px-1 text-[12px] font-bold uppercase tracking-[0.06em] text-[var(--text-secondary)]">
               Focus Anchor
@@ -495,21 +618,102 @@ export function TodayScreen({
               onUnpin={() => void handleUnpin()}
             />
 
-            {nextEvent && (
-              <div className="pt-2 space-y-3">
-                <h2 className="px-1 text-[12px] font-bold uppercase tracking-[0.06em] text-[var(--text-secondary)]">
+            <div className="pt-2 space-y-3">
+              <div className="flex items-center justify-between gap-2 px-1">
+                <h2 className="text-[12px] font-bold uppercase tracking-[0.06em] text-[var(--text-secondary)]">
                   Upcoming Prep
                 </h2>
+                <button
+                  type="button"
+                  onClick={() => icsInputRef.current?.click()}
+                  className="min-h-[44px] px-3 rounded-full bg-[var(--surface-container-low)] hover:bg-[var(--surface-container)] text-[12px] font-semibold text-[var(--accent-terracotta-text)] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <Upload className="w-3.5 h-3.5 shrink-0" />
+                  <span>Import .ics</span>
+                </button>
+                <input
+                  ref={icsInputRef}
+                  type="file"
+                  accept=".ics,text/calendar"
+                  onChange={handleIcsInputChange}
+                  className="sr-only"
+                  aria-label="Import calendar .ics file"
+                />
+              </div>
+
+              {nextEvent && (
                 <EventChecklistCard
                   event={nextEvent}
                   now={now}
                   rolloverHour={rolloverHour}
+                  stashItems={stashItems}
                   onToggleItem={(itemId) =>
                     void handleTogglePrepItem(nextEvent.id, itemId)
                   }
+                  onOpenStash={onOpenMemory ? () => onOpenMemory() : undefined}
                 />
+              )}
+
+              {/* .ics Drop Zone + Quick Event Import */}
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragOverIcs(true);
+                }}
+                onDragLeave={() => setIsDragOverIcs(false)}
+                onDrop={handleIcsDrop}
+                className={`rounded-[20px] p-3 space-y-2 transition-colors ${
+                  isDragOverIcs
+                    ? "bg-[var(--accent-terracotta-soft)] border border-[var(--accent-terracotta)]"
+                    : "bg-[var(--surface-container-low)]"
+                }`}
+              >
+                <form
+                  onSubmit={(e) => void handleQuickAddEvent(e)}
+                  className="flex items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    value={quickEventTitle}
+                    onChange={(e) => setQuickEventTitle(e.target.value)}
+                    placeholder="Quick event (e.g. Flight, Doctor, Dentist)..."
+                    aria-label="Quick event title"
+                    className="min-w-0 flex-1 min-h-[44px] px-3 rounded-[14px] bg-[var(--surface-card)] text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus-visible:outline-2 focus-visible:outline-[var(--accent-terracotta)]"
+                  />
+                  <ExpressiveButton
+                    type="submit"
+                    variant="tonal"
+                    size="sm"
+                    disabled={!quickEventTitle.trim()}
+                    aria-label="Add quick event"
+                  >
+                    <CalendarPlus className="w-4 h-4 shrink-0" />
+                    <span className="hidden sm:inline">Add</span>
+                  </ExpressiveButton>
+                </form>
+
+                <p className="px-1 text-[11px] font-medium text-[var(--text-secondary)]">
+                  Drop an .ics file here or add an event to auto-suggest prep checklists linked to your Home Stash.
+                </p>
+
+                {icsStatus && (
+                  <p
+                    role="status"
+                    className="px-1 text-[12px] font-semibold text-[var(--status-sage)]"
+                  >
+                    {icsStatus}
+                  </p>
+                )}
+                {icsError && (
+                  <p
+                    role="alert"
+                    className="px-1 text-[12px] font-semibold text-[var(--status-clay)]"
+                  >
+                    {icsError}
+                  </p>
+                )}
               </div>
-            )}
+            </div>
           </div>
         </div>
       )}

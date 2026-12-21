@@ -29,7 +29,7 @@ describe("Milestone 1: Visual North Star", () => {
 
     fireEvent.click(micFab);
     expect(
-      screen.getByRole("dialog", { name: "Voice Capture Preview" }),
+      screen.getByRole("dialog", { name: "Voice Capture" }),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("navigation", { name: "Primary navigation" }),
