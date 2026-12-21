@@ -1,20 +1,33 @@
+import { useState } from "react";
 import { CalendarClock, MapPin } from "lucide-react";
 import { motion } from "motion/react";
 import { fastSpatial } from "../../lib/motion";
-import type { DemoEventPrep } from "../../mocks/demoSeed";
+import { formatDeadZoneDisambiguation } from "../../lib/nightOwl";
+import type { CalendarEvent } from "../../types/domain";
 import { CompletionPill, CompletionProgressBar } from "../ui/CompletionMeter";
 
 interface EventChecklistCardProps {
-  event: DemoEventPrep;
+  event: CalendarEvent;
+  now: Date;
+  rolloverHour?: number;
   onToggleItem: (itemId: string) => void;
 }
 
 export function EventChecklistCard({
   event,
+  now,
+  rolloverHour = 4,
   onToggleItem,
 }: EventChecklistCardProps) {
-  const checkedCount = event.items.filter((item) => item.checked).length;
-  const totalCount = event.items.length;
+  const [dayOffset, setDayOffset] = useState(0);
+  const checkedCount = event.checklist.filter((item) => item.checked).length;
+  const totalCount = event.checklist.length;
+  const disambiguation = formatDeadZoneDisambiguation(
+    new Date(event.startAt),
+    now,
+    rolloverHour,
+    dayOffset,
+  );
 
   return (
     <section
@@ -31,11 +44,20 @@ export function EventChecklistCard({
               {event.title}
             </h3>
             <p className="mt-0.5 text-[12px] font-medium text-[var(--text-secondary)]">
-              {event.timeLabel}{" "}
-              <span className="tabular-nums font-semibold text-[var(--status-amber-text)] ml-1">
-                {event.countdownLabel}
+              <span className="tabular-nums font-semibold text-[var(--status-amber-text)]">
+                {disambiguation.primaryLabel}
               </span>
+              {event.location ? ` at ${event.location}` : ""}
             </p>
+            {disambiguation.isDeadZone && (
+              <button
+                type="button"
+                onClick={() => setDayOffset((prev) => (prev === 0 ? 1 : 0))}
+                className="mt-1.5 min-h-[32px] px-2.5 py-1 rounded-full bg-[var(--status-amber-soft)] border border-[var(--status-amber-border)] text-[11px] font-semibold text-[var(--status-amber-text)] cursor-pointer tabular-nums"
+              >
+                {disambiguation.toggleLabel}
+              </button>
+            )}
           </div>
         </div>
 
@@ -51,7 +73,7 @@ export function EventChecklistCard({
       </div>
 
       <ul className="mt-3 flex flex-col gap-1">
-        {event.items.map((item) => (
+        {event.checklist.map((item) => (
           <li key={item.id}>
             <motion.button
               type="button"

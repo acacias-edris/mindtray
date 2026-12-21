@@ -1,3 +1,10 @@
+import type {
+  CalendarEvent,
+  ReverseTracker,
+  StashItem,
+  Task,
+} from "../types/domain";
+
 export interface DemoTask {
   id: string;
   title: string;
@@ -157,3 +164,127 @@ export const DEMO_VOICE_SNIPPETS: DemoVoiceSnippet[] = [
     tag: "Shared Airlock",
   },
 ];
+
+function parseEstimateMinutes(estimate?: string): number | undefined {
+  if (!estimate) return undefined;
+  const match = /^(\d+)/.exec(estimate);
+  return match ? Number(match[1]) : undefined;
+}
+
+export interface DemoVaultSeed {
+  tasks: Task[];
+  reverseTrackers: ReverseTracker[];
+  stashItems: StashItem[];
+  calendarEvents: CalendarEvent[];
+  pinnedTaskId: string;
+}
+
+export function buildDemoVaultSeed(
+  logicalDate: string,
+  now: number = Date.now(),
+): DemoVaultSeed {
+  const mustDoTasks: Task[] = DEMO_MUST_DO_TASKS.map((t, index) => ({
+    id: t.id,
+    title: t.title,
+    context: t.context,
+    estimate: t.estimate,
+    estimateMinutes: parseEstimateMinutes(t.estimate),
+    completed: t.completed,
+    pinned: Boolean(t.pinned),
+    triageStatus: "top3",
+    logicalDate,
+    sortOrder: index,
+    createdAt: now - (index + 1) * 60_000,
+    updatedAt: now,
+    isDemo: true,
+  }));
+
+  const inboxTasks: Task[] = DEMO_TRIAGE_BACKLOG.map((t, index) => ({
+    id: t.id,
+    title: t.title,
+    context: t.context,
+    estimate: t.estimate,
+    estimateMinutes: parseEstimateMinutes(t.estimate),
+    completed: t.completed,
+    pinned: false,
+    triageStatus: "inbox",
+    logicalDate,
+    sortOrder: 100 + index,
+    createdAt: now - (index + 10) * 60_000,
+    updatedAt: now,
+    isDemo: true,
+  }));
+
+  const stashItems: StashItem[] = [
+    {
+      id: "stash-insurance-card",
+      name: "Insurance Card",
+      location: "Bedroom → Top Drawer",
+      zone: "Bedroom",
+      tags: ["documents", "health"],
+      updatedAt: now,
+      isDemo: true,
+    },
+    {
+      id: "stash-spare-keys",
+      name: "Spare house keys",
+      location: "Hallway → Ceramic Bowl",
+      zone: "Entryway",
+      tags: ["keys"],
+      updatedAt: now,
+      isDemo: true,
+    },
+  ];
+
+  const reverseTrackers: ReverseTracker[] = [
+    {
+      id: "tracker-ro-filter",
+      title: "Refill RO filter log",
+      category: "Home Maintenance",
+      lastDoneAt: now - 38 * 86_400_000,
+      cadenceDays: 90,
+      createdAt: now - 38 * 86_400_000,
+      updatedAt: now,
+      isDemo: true,
+    },
+    {
+      id: "tracker-ac-filter",
+      title: "Clean AC filter",
+      category: "Home Maintenance",
+      lastDoneAt: now - 21 * 86_400_000,
+      cadenceDays: 30,
+      createdAt: now - 21 * 86_400_000,
+      updatedAt: now,
+      isDemo: true,
+    },
+  ];
+
+  const doctorStart = new Date(now + 9.5 * 3_600_000);
+  const calendarEvents: CalendarEvent[] = [
+    {
+      id: DEMO_EVENT_PREP.id,
+      title: DEMO_EVENT_PREP.title,
+      startAt: doctorStart.getTime(),
+      location: "Indiranagar Clinic",
+      source: "manual",
+      checklist: DEMO_EVENT_PREP.items.map((item) => ({
+        id: item.id,
+        label: item.label,
+        checked: item.checked,
+        stashLocation: item.stashLocation,
+        stashItemId: item.id === "prep-insurance" ? "stash-insurance-card" : undefined,
+      })),
+      createdAt: now,
+      updatedAt: now,
+      isDemo: true,
+    },
+  ];
+
+  return {
+    tasks: [...mustDoTasks, ...inboxTasks],
+    reverseTrackers,
+    stashItems,
+    calendarEvents,
+    pinnedTaskId: DEMO_PINNED_TASK.id,
+  };
+}

@@ -1,9 +1,17 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../src/App";
+import { clearVault, seedDemoData } from "../src/lib/db";
+import { getLogicalDate } from "../src/lib/nightOwl";
 
-afterEach(() => {
+beforeEach(async () => {
+  await clearVault();
+  await seedDemoData(getLogicalDate());
+});
+
+afterEach(async () => {
   cleanup();
+  await clearVault();
   document.documentElement.setAttribute("data-theme", "daylight");
 });
 
@@ -28,10 +36,10 @@ describe("Milestone 1: Visual North Star", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("updates grouped state and corner-morphing metadata when checking off a task", () => {
+  it("updates grouped state and corner-morphing metadata when checking off a task", async () => {
     render(<App />);
 
-    const activeList = screen.getByRole("list", {
+    const activeList = await screen.findByRole("list", {
       name: "Active must-do tasks",
     });
     const initialItems = within(activeList).getAllByRole("listitem");
@@ -49,12 +57,16 @@ describe("Milestone 1: Visual North Star", () => {
     });
     fireEvent.click(firstTaskCheckbox);
 
-    const updatedActiveItems = within(activeList).getAllByRole("listitem");
-    expect(updatedActiveItems).toHaveLength(2);
-    expect(updatedActiveItems[0]).toHaveAttribute("data-first", "true");
-    expect(updatedActiveItems[0]).toHaveAttribute("data-top-radius", "24");
+    await waitFor(() => {
+      const updatedActiveItems = within(activeList).getAllByRole("listitem");
+      expect(updatedActiveItems).toHaveLength(2);
+      expect(updatedActiveItems[0]).toHaveAttribute("data-first", "true");
+      expect(updatedActiveItems[0]).toHaveAttribute("data-top-radius", "24");
+    });
 
-    const completedList = screen.getByRole("list", { name: "Completed tasks" });
+    const completedList = await screen.findByRole("list", {
+      name: "Completed tasks",
+    });
     const completedCheckbox = within(completedList).getByRole("checkbox", {
       name: /Renew car insurance/i,
     });

@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest";
+import "./indexedDbShim";
 import { createElement } from "react";
 import { vi } from "vitest";
 

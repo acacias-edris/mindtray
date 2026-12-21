@@ -90,6 +90,7 @@ interface GroupedTaskRowProps {
   isLast: boolean;
   onToggle: () => void;
   badge?: ReactNode;
+  action?: ReactNode;
 }
 
 export function GroupedTaskRow({
@@ -101,9 +102,15 @@ export function GroupedTaskRow({
   isLast,
   onToggle,
   badge,
+  action,
 }: GroupedTaskRowProps) {
   return (
-    <GroupedCard isFirst={isFirst} isLast={isLast} completed={completed}>
+    <GroupedCard
+      isFirst={isFirst}
+      isLast={isLast}
+      completed={completed}
+      className={action ? "flex items-center pr-2" : ""}
+    >
       <motion.button
         type="button"
         role="checkbox"
@@ -111,7 +118,7 @@ export function GroupedTaskRow({
         onClick={onToggle}
         whileTap={{ scale: 0.985 }}
         transition={fastSpatial}
-        className="w-full min-h-[56px] px-4 py-3.5 flex items-center gap-3.5 text-left cursor-pointer rounded-[inherit]"
+        className="min-w-0 flex-1 min-h-[56px] px-4 py-3.5 flex items-center gap-3.5 text-left cursor-pointer rounded-[inherit]"
       >
         <motion.span
           aria-hidden="true"
@@ -166,6 +173,7 @@ export function GroupedTaskRow({
           </span>
         )}
       </motion.button>
+      {action && <div className="shrink-0 flex items-center">{action}</div>}
     </GroupedCard>
   );
 }
