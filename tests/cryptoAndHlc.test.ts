@@ -33,9 +33,11 @@ import {
 import { encodeQrMatrix } from "../src/lib/qrCode";
 import {
   handleIcsProxyRequest,
+  isAllowedMindTrayOrigin,
   isBlockedIp,
   validateIcsProxyUrl,
 } from "../workers/src/icsProxy";
+import { resolveSyncWebSocketUrl } from "../src/lib/roomSync";
 import {
   MAX_PATCH_BATCH_SIZE,
   computePinLockoutDurationMs,
@@ -723,5 +725,70 @@ describe("M4 Stateless .ics Proxy — SSRF Blocking & Zero-Log Hygiene", () => {
     logSpy.mockRestore();
     warnSpy.mockRestore();
     errSpy.mockRestore();
+  });
+
+  it("allows deployed Cloudflare Pages production and preview origins while rejecting spoofs", async () => {
+    expect(isAllowedMindTrayOrigin("https://project-mindtray.pages.dev")).toBe(true);
+    expect(isAllowedMindTrayOrigin("https://pr-42-preview.project-mindtray.pages.dev")).toBe(true);
+    expect(isAllowedMindTrayOrigin("http://localhost:5173")).toBe(true);
+    expect(isAllowedMindTrayOrigin("http://127.0.0.1:4173")).toBe(true);
+    expect(isAllowedMindTrayOrigin("https://custom.mindtray.example", "https://custom.mindtray.example")).toBe(true);
+
+    // Reject spoofed, nested, insecure, or unrelated origins
+    expect(isAllowedMindTrayOrigin("https://project-mindtray.pages.dev.evil.com")).toBe(false);
+    expect(isAllowedMindTrayOrigin("http://pr-42.project-mindtray.pages.dev")).toBe(false);
+    expect(isAllowedMindTrayOrigin("https://a.b.project-mindtray.pages.dev")).toBe(false);
+    expect(isAllowedMindTrayOrigin("https://evil.example.com")).toBe(false);
+    expect(isAllowedMindTrayOrigin(null)).toBe(false);
+
+    // Verify /api/ics-proxy returns scoped ACAO for Pages preview origin
+    const publicDns = async () => ["93.184.216.34"];
+    const okFetch = vi.fn<typeof fetch>(async () => {
+      return new Response("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n", {
+        status: 200,
+        headers: { "Content-Type": "text/calendar; charset=utf-8" },
+      });
+    });
+
+    const previewRes = await handleIcsProxyRequest(
+      new Request(
+        "https://sync.example.com/api/ics-proxy?url=https%3A%2F%2Fcalendar.example.com%2Fbasic.ics",
+        { headers: { Origin: "https://abc-123.project-mindtray.pages.dev" } },
+      ),
+      { fetchImpl: okFetch, dnsResolver: publicDns },
+    );
+    expect(previewRes.status).toBe(200);
+    expect(previewRes.headers.get("Access-Control-Allow-Origin")).toBe(
+      "https://abc-123.project-mindtray.pages.dev",
+    );
+  });
+
+  it("resolves WebSocket sync URL from VITE_API_BASE_URL, legacy WS env vars, or same-origin fallback", () => {
+    vi.stubEnv("VITE_API_BASE_URL", "https://mindtray-sync.example.workers.dev/");
+    vi.stubEnv("VITE_SYNC_WORKER_WS_URL", "ws://legacy.example:8787");
+    expect(resolveSyncWebSocketUrl("room alpha")).toBe(
+      "wss://mindtray-sync.example.workers.dev/api/rooms/room%20alpha/ws",
+    );
+
+    vi.stubEnv("VITE_API_BASE_URL", "http://127.0.0.1:8787/");
+    expect(resolveSyncWebSocketUrl("home-1")).toBe(
+      "ws://127.0.0.1:8787/api/rooms/home-1/ws",
+    );
+
+    vi.stubEnv("VITE_API_BASE_URL", "");
+    vi.stubEnv("VITE_SYNC_WORKER_WS_URL", "wss://ws-only.example.workers.dev/");
+    expect(resolveSyncWebSocketUrl("home-2")).toBe(
+      "wss://ws-only.example.workers.dev/api/rooms/home-2/ws",
+    );
+
+    vi.stubEnv("VITE_SYNC_WORKER_WS_URL", "");
+    vi.stubEnv("VITE_SYNC_WS_URL", "");
+    const expectedProtocol =
+      window.location.protocol === "https:" ? "wss:" : "ws:";
+    expect(resolveSyncWebSocketUrl("home-3")).toBe(
+      `${expectedProtocol}//${window.location.host}/api/rooms/home-3/ws`,
+    );
+
+    vi.unstubAllEnvs();
   });
 });

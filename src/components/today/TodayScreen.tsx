@@ -15,12 +15,14 @@ import {
   Moon,
   Pin,
   Plus,
+  Settings,
   Sun,
   Upload,
 } from "lucide-react";
 import { motion } from "motion/react";
 import { parseIcsEvents, suggestPrepChecklist } from "../../lib/calendarIcs";
 import {
+  clearVault,
   getAllCalendarEvents,
   getAllStashItems,
   getAllTasks,
@@ -34,6 +36,7 @@ import {
   toggleTaskCompleted,
   updateTaskTriage,
 } from "../../lib/db";
+import { clearRoomsDb } from "../../lib/hlc";
 import { fastEffects, slowSpatial } from "../../lib/motion";
 import {
   addDaysToLogicalDate,
@@ -52,6 +55,7 @@ import { ExpressiveButton } from "../ui/ExpressiveButton";
 import { FloatingTray } from "../ui/FloatingTray";
 import { GroupedCardList, GroupedTaskRow } from "../ui/GroupedCard";
 import { StateBanner, type ViewStateMode } from "../ui/StateBanner";
+import { DemoBanner } from "./DemoBanner";
 import { EventChecklistCard } from "./EventChecklistCard";
 import { RealityCheckDeck } from "./RealityCheckDeck";
 import { SingleTaskAnchor } from "./SingleTaskAnchor";
@@ -64,6 +68,15 @@ interface TodayScreenProps {
   onTrayOpenChange?: (open: boolean) => void;
   vaultVersion?: number;
   onOpenMemory?: () => void;
+  onOpenSettings?: () => void;
+  demoModeActive?: boolean;
+  simulatedNow?: Date | null;
+  onStartDemo?: () => void;
+  onExitDemo?: () => void;
+  onRunDemoVoiceUtterance?: () => void;
+  demoBannerDismissed?: boolean;
+  onDismissDemoBanner?: () => void;
+  isDemoBusy?: boolean;
 }
 
 const QA_MODES: { id: ViewStateMode; label: string }[] = [
@@ -79,8 +92,18 @@ export function TodayScreen({
   onTrayOpenChange,
   vaultVersion = 0,
   onOpenMemory,
+  onOpenSettings,
+  demoModeActive,
+  simulatedNow = null,
+  onStartDemo,
+  onExitDemo,
+  onRunDemoVoiceUtterance,
+  demoBannerDismissed,
+  onDismissDemoBanner,
+  isDemoBusy = false,
 }: TodayScreenProps) {
-  const [now, setNow] = useState(() => new Date());
+  const [liveNow, setLiveNow] = useState(() => new Date());
+  const now = simulatedNow ?? liveNow;
   const [tasks, setTasks] = useState<Task[]>([]);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [stashItems, setStashItems] = useState<StashItem[]>([]);
@@ -107,11 +130,12 @@ export function TodayScreen({
   );
 
   useEffect(() => {
+    if (simulatedNow) return;
     const interval = window.setInterval(() => {
-      setNow(new Date());
+      setLiveNow(new Date());
     }, 30_000);
     return () => window.clearInterval(interval);
-  }, []);
+  }, [simulatedNow]);
 
   const loadVault = useCallback(async () => {
     try {
@@ -169,9 +193,7 @@ export function TodayScreen({
   const nextEvent = useMemo(() => {
     if (events.length === 0) return null;
     const nowMs = now.getTime();
-    return (
-      events.find((ev) => ev.startAt >= nowMs - 3_600_000) ?? events[0] ?? null
-    );
+    return events.find((ev) => ev.startAt >= nowMs - 3_600_000) ?? null;
   }, [events, now]);
 
   const isVaultEmpty =
@@ -187,10 +209,33 @@ export function TodayScreen({
           ? "empty"
           : "default");
 
+  const effectiveDemoActive =
+    demoModeActive ?? Boolean(settings?.demoModeEnabled);
+  const showDemoBanner =
+    effectiveViewMode !== "loading" &&
+    (effectiveDemoActive || effectiveViewMode === "empty");
+
   const handleSeedDemo = async () => {
+    if (onStartDemo) {
+      setViewModeOverride(null);
+      onStartDemo();
+      return;
+    }
     setIsLoading(true);
     setViewModeOverride(null);
-    await seedDemoData(header.logicalDate);
+    await seedDemoData(header.logicalDate, now.getTime());
+    await loadVault();
+  };
+
+  const handleExitDemoAction = async () => {
+    if (onExitDemo) {
+      setViewModeOverride(null);
+      onExitDemo();
+      return;
+    }
+    setIsLoading(true);
+    setViewModeOverride(null);
+    await Promise.all([clearVault(), clearRoomsDb()]);
     await loadVault();
   };
 
@@ -381,7 +426,7 @@ export function TodayScreen({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={slowSpatial}
-      className="mx-auto w-full max-w-[460px] lg:max-w-[960px] px-4 sm:px-6 pt-5 pb-[calc(116px+env(safe-area-inset-bottom))]"
+      className="mx-auto w-full max-w-[460px] lg:max-w-[960px] px-4 sm:px-6 pt-5 pb-[calc(128px+env(safe-area-inset-bottom))]"
     >
       {/* Hero Logical Clock & Theme Toggle */}
       <header className="flex items-start justify-between gap-4 mb-6">
@@ -402,32 +447,60 @@ export function TodayScreen({
           </p>
         </div>
 
-        <motion.button
-          type="button"
-          onClick={onToggleTheme}
-          aria-label={
-            theme === "daylight"
-              ? "Switch to Night Owl theme"
-              : "Switch to Daylight Paper theme"
-          }
-          aria-pressed={theme === "night-owl"}
-          whileTap={{ scale: 0.94 }}
-          transition={fastEffects}
-          className="shrink-0 min-h-[44px] px-3.5 rounded-full bg-[var(--surface-container-high)] flex items-center gap-2 text-[12px] font-semibold text-[var(--text-primary)] cursor-pointer"
-        >
-          {theme === "daylight" ? (
-            <>
-              <Moon className="w-4 h-4 text-[var(--accent-terracotta-text)]" />
-              <span className="hidden sm:inline">Night Owl</span>
-            </>
-          ) : (
-            <>
-              <Sun className="w-4 h-4 text-[var(--status-amber-text)]" />
-              <span className="hidden sm:inline">Daylight</span>
-            </>
+        <div className="shrink-0 flex items-center gap-2">
+          <motion.button
+            type="button"
+            onClick={onToggleTheme}
+            aria-label={
+              theme === "daylight"
+                ? "Switch to Night Owl theme"
+                : "Switch to Daylight Paper theme"
+            }
+            aria-pressed={theme === "night-owl"}
+            whileTap={{ scale: 0.94 }}
+            transition={fastEffects}
+            className="shrink-0 min-h-[44px] px-3.5 rounded-full bg-[var(--surface-container-high)] flex items-center gap-2 text-[12px] font-semibold text-[var(--text-primary)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent-terracotta)] focus-visible:outline-offset-2"
+          >
+            {theme === "daylight" ? (
+              <>
+                <Moon className="w-4 h-4 text-[var(--accent-terracotta-text)]" />
+                <span className="hidden sm:inline">Night Owl</span>
+              </>
+            ) : (
+              <>
+                <Sun className="w-4 h-4 text-[var(--status-amber-text)]" />
+                <span className="hidden sm:inline">Daylight</span>
+              </>
+            )}
+          </motion.button>
+
+          {onOpenSettings && (
+            <motion.button
+              type="button"
+              onClick={onOpenSettings}
+              aria-label="Open Settings"
+              whileTap={{ scale: 0.94 }}
+              transition={fastEffects}
+              className="shrink-0 w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-[var(--surface-container-high)] hover:bg-[var(--surface-container)] grid place-items-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent-terracotta)] focus-visible:outline-offset-2"
+            >
+              <Settings className="w-4 h-4" aria-hidden="true" />
+            </motion.button>
           )}
-        </motion.button>
+        </div>
       </header>
+
+      {showDemoBanner && (
+        <DemoBanner
+          demoModeActive={effectiveDemoActive}
+          onStartDemo={() => void handleSeedDemo()}
+          onExitDemo={() => void handleExitDemoAction()}
+          onRunVoiceUtterance={onRunDemoVoiceUtterance}
+          dismissed={demoBannerDismissed}
+          onDismiss={onDismissDemoBanner}
+          isBusy={isDemoBusy}
+          className="mb-5"
+        />
+      )}
 
       {effectiveViewMode === "loading" && <StateBanner mode="loading" />}
 
@@ -541,7 +614,13 @@ export function TodayScreen({
             ) : (
               <StateBanner
                 mode="empty"
-                emptyTitle="All Top 3 must-dos wrapped up for tonight."
+                emptyTitle={
+                  top3Tasks.length === 0
+                    ? inboxTasks.length > 0
+                      ? `Nothing picked yet — pull up to 3 from your ${inboxTasks.length} parked items.`
+                      : "Nothing picked yet — add one task to focus tonight."
+                    : "All Top 3 must-dos wrapped up for tonight."
+                }
                 emptyActionLabel={
                   inboxTasks.length > 0 ? "Open Triage Deck" : "Seed Demo Data"
                 }
@@ -555,7 +634,7 @@ export function TodayScreen({
 
             {completedTop3Tasks.length > 0 && (
               <div className="pt-2 space-y-2">
-                <p className="px-1 text-[12px] font-bold uppercase tracking-[0.06em] text-[var(--status-sage)]">
+                <p className="px-1 text-[12px] font-bold uppercase tracking-[0.06em] text-[var(--status-sage-text)]">
                   Checked off tonight
                 </p>
                 <GroupedCardList ariaLabel="Completed tasks">
@@ -645,6 +724,7 @@ export function TodayScreen({
                 <EventChecklistCard
                   event={nextEvent}
                   now={now}
+                  nowMs={now.getTime()}
                   rolloverHour={rolloverHour}
                   stashItems={stashItems}
                   onToggleItem={(itemId) =>
@@ -664,7 +744,7 @@ export function TodayScreen({
                 onDrop={handleIcsDrop}
                 className={`rounded-[20px] p-3 space-y-2 transition-colors ${
                   isDragOverIcs
-                    ? "bg-[var(--accent-terracotta-soft)] border border-[var(--accent-terracotta)]"
+                    ? "bg-[var(--accent-terracotta-soft)] ring-2 ring-[var(--accent-terracotta)]"
                     : "bg-[var(--surface-container-low)]"
                 }`}
               >
@@ -676,9 +756,9 @@ export function TodayScreen({
                     type="text"
                     value={quickEventTitle}
                     onChange={(e) => setQuickEventTitle(e.target.value)}
-                    placeholder="Quick event (e.g. Flight, Doctor, Dentist)..."
+                    placeholder="Quick event (Flight, Doctor…)"
                     aria-label="Quick event title"
-                    className="min-w-0 flex-1 min-h-[44px] px-3 rounded-[14px] bg-[var(--surface-card)] text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus-visible:outline-2 focus-visible:outline-[var(--accent-terracotta)]"
+                    className="min-w-0 flex-1 min-h-[44px] px-3 rounded-[14px] bg-[var(--surface-card)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-terracotta)]"
                   />
                   <ExpressiveButton
                     type="submit"

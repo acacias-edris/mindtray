@@ -1,5 +1,5 @@
 import { HouseholdRoomDO, type Env } from "./HouseholdRoomDO";
-import { handleIcsProxyRequest } from "./icsProxy";
+import { handleIcsProxyRequest, isAllowedMindTrayOrigin } from "./icsProxy";
 import { ROOM_ID_WIRE_PATTERN, hasQueryAuthLeak } from "./roomProtocol";
 
 export { HouseholdRoomDO };
@@ -30,6 +30,19 @@ export default {
       /^\/ws\/rooms\/([^/?#]+)\/?$/.exec(url.pathname);
 
     if (wsMatch) {
+      const requestOrigin = request.headers.get("Origin");
+      if (
+        requestOrigin &&
+        !isAllowedMindTrayOrigin(requestOrigin, env.ALLOWED_ORIGIN)
+      ) {
+        return new Response(
+          JSON.stringify({
+            error: "Origin is not permitted for room sync.",
+          }),
+          { status: 403, headers: { "Content-Type": "application/json" } },
+        );
+      }
+
       if (hasQueryAuthLeak(url)) {
         return new Response(
           JSON.stringify({

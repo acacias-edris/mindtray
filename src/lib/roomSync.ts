@@ -128,10 +128,20 @@ function normalizeAvatarColor(raw: string | undefined): AvatarColorToken {
 }
 
 export function resolveSyncWebSocketUrl(roomId: string): string {
+  const encodedRoom = encodeURIComponent(roomId);
+  const apiBase = (
+    import.meta.env.VITE_API_BASE_URL as string | undefined
+  )?.trim();
+  if (apiBase && apiBase.length > 0) {
+    const normalizedBase = apiBase.replace(/\/+$/g, "");
+    const wsBase = normalizedBase
+      .replace(/^https:\/\//i, "wss://")
+      .replace(/^http:\/\//i, "ws://");
+    return `${wsBase}/api/rooms/${encodedRoom}/ws`;
+  }
   const configured = (
     import.meta.env.VITE_SYNC_WORKER_WS_URL ?? import.meta.env.VITE_SYNC_WS_URL
   ) as string | undefined;
-  const encodedRoom = encodeURIComponent(roomId);
   if (configured && configured.trim().length > 0) {
     const base = configured.trim().replace(/\/+$/g, "");
     return `${base}/api/rooms/${encodedRoom}/ws`;
@@ -861,6 +871,99 @@ export class RoomSyncSession {
     } finally {
       this.isFlushing = false;
     }
+  }
+
+  async hydrateDemoItemLocalOnly(params: {
+    kind: RoomEntryKind;
+    title: string;
+    qtyNote?: string;
+    linkUrl?: string;
+    state: RoomItemState;
+    member: LocalMemberProfile;
+    claimedMember?: LocalMemberProfile;
+    now?: number;
+  }): Promise<{ entryId: string; items: DecryptedRoomItem[] }> {
+    if (!this.keys || !this.clock) await this.init();
+    const now = params.now ?? this.clock!.calibratedNowMs();
+    const entryId = `demo-${now}-${Math.random().toString(36).slice(2, 8)}`;
+
+    const titlePayload: RoomTitlePayload = { title: params.title.trim() };
+    const metaPayload: RoomMetaPayload = {
+      ...(params.qtyNote?.trim() ? { qty_note: params.qtyNote.trim() } : {}),
+      ...(params.linkUrl?.trim() ? { link_url: params.linkUrl.trim() } : {}),
+      added_by_id: params.member.id,
+      added_by_name: params.member.displayName,
+      added_by_color: params.member.avatarColorToken,
+    };
+    const actor = params.claimedMember ?? params.member;
+    const statePayload: RoomStatePayload = {
+      state: params.state,
+      ...(params.state !== "open"
+        ? {
+            claimed_by_id: actor.id,
+            claimed_by_name: actor.displayName,
+            claimed_by_color: actor.avatarColorToken,
+          }
+        : {}),
+      updated_at_ms: now,
+    };
+
+    const mutations: QueuedMutation[] = [
+      {
+        id: `demo-q-${entryId}-title`,
+        roomId: this.room.roomId,
+        entryId,
+        kind: params.kind,
+        fieldName: "enc_title",
+        plaintext: JSON.stringify(titlePayload),
+        fieldHlc: this.clock!.tick(),
+        retryCount: 0,
+        createdAt: now,
+      },
+      {
+        id: `demo-q-${entryId}-meta`,
+        roomId: this.room.roomId,
+        entryId,
+        kind: params.kind,
+        fieldName: "enc_meta",
+        plaintext: JSON.stringify(metaPayload),
+        fieldHlc: this.clock!.tick(),
+        retryCount: 0,
+        createdAt: now,
+      },
+      {
+        id: `demo-q-${entryId}-state`,
+        roomId: this.room.roomId,
+        entryId,
+        kind: params.kind,
+        fieldName: "enc_state",
+        plaintext: JSON.stringify(statePayload),
+        fieldHlc: this.clock!.tick(),
+        retryCount: 0,
+        createdAt: now,
+      },
+    ];
+
+    const localEntries = await getRoomEncryptedEntries(this.room.roomId);
+    const entryMap = new Map(localEntries.map((e) => [e.entry_id, e]));
+
+    // Write encrypted demo snapshot directly WITHOUT enqueueing offline HLC mutations (P0-4).
+    for (const mutation of mutations) {
+      const { patch } = await encryptQueuedMutation(this.keys!.encKey, mutation);
+      const { entry } = applyEncryptedPatchToEntry(
+        entryMap.get(patch.entry_id),
+        patch,
+      );
+      entryMap.set(patch.entry_id, entry);
+      await putRoomEncryptedEntry(this.room.roomId, entry);
+    }
+
+    const items = await loadDecryptedRoomItems(
+      this.room.roomId,
+      this.keys!.encKey,
+    );
+    this.callbacks.onItemsChanged?.(items);
+    return { entryId, items };
   }
 
   async addItem(params: {

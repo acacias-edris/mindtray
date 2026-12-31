@@ -22,6 +22,7 @@ import {
   Plus,
   QrCode,
   RotateCcw,
+  Settings,
   Share2,
   ShieldCheck,
   ShoppingBasket,
@@ -69,8 +70,10 @@ import { MemberClaimModal, getAvatarSwatch } from "./MemberClaimModal";
 interface SharedRoomScreenProps {
   theme: AppTheme;
   onToggleTheme: () => void;
+  onOpenSettings?: () => void;
   onTrayOpenChange?: (open: boolean) => void;
   vaultVersion?: number;
+  demoModeActive?: boolean;
   initialRoomLink?: { roomId: string; seed: string } | null;
   onConsumeInitialRoomLink?: () => void;
 }
@@ -168,8 +171,10 @@ function QrSvgCode({ value }: { value: string }) {
 export function SharedRoomScreen({
   theme,
   onToggleTheme,
+  onOpenSettings,
   onTrayOpenChange,
   vaultVersion = 0,
+  demoModeActive = false,
   initialRoomLink = null,
   onConsumeInitialRoomLink,
 }: SharedRoomScreenProps) {
@@ -299,9 +304,11 @@ export function SharedRoomScreen({
       const initialItems = await session.init();
       setItems(initialItems);
       setActiveRoom(room);
-      void session.connect();
+      if (!demoModeActive) {
+        void session.connect();
+      }
     },
-    [],
+    [demoModeActive],
   );
 
   const loadInitialState = useCallback(async () => {
@@ -632,29 +639,23 @@ export function SharedRoomScreen({
   const handleLoadSampleList = async () => {
     if (!sessionRef.current) return;
     for (const sample of DEMO_SHARED_ROOM_ITEMS) {
-      const { entryId } = await sessionRef.current.addItem({
+      await sessionRef.current.hydrateDemoItemLocalOnly({
         kind: sample.kind,
         title: sample.title,
         qtyNote: sample.qtyNote,
         linkUrl: sample.linkUrl,
+        state: sample.state,
         member: effectiveMember,
+        claimedMember:
+          sample.state !== "open" && sample.claimedByName
+            ? {
+                id: `demo-${sample.claimedByName}`.toLowerCase(),
+                displayName: sample.claimedByName,
+                avatarColorToken: sample.claimedByColor ?? "sage",
+                updatedAt: Date.now(),
+              }
+            : undefined,
       });
-      if (sample.state !== "open") {
-        const latest = await sessionRef.current.getItems();
-        const created = latest.find((i) => i.entryId === entryId);
-        if (created) {
-          await sessionRef.current.updateItemState({
-            item: created,
-            nextState: sample.state,
-            member: {
-              id: `demo-${sample.claimedByName ?? "member"}`.toLowerCase(),
-              displayName: sample.claimedByName ?? effectiveMember.displayName,
-              avatarColorToken: sample.claimedByColor ?? "sage",
-              updatedAt: Date.now(),
-            },
-          });
-        }
-      }
     }
   };
 
@@ -670,6 +671,14 @@ export function SharedRoomScreen({
   const avatarInitial = (effectiveMember.displayName[0] ?? "Y").toUpperCase();
 
   const statusBadge = (() => {
+    if (demoModeActive) {
+      return {
+        label: "Demo Room · Local",
+        className:
+          "bg-[var(--status-amber-soft)] text-[var(--status-amber-text)]",
+        Icon: ShieldCheck,
+      };
+    }
     if (syncStatus.connectionStatus === "synced") {
       return {
         label:
@@ -779,6 +788,19 @@ export function SharedRoomScreen({
               <Sun className="w-[18px] h-[18px]" aria-hidden="true" />
             )}
           </motion.button>
+
+          {onOpenSettings && (
+            <motion.button
+              type="button"
+              onClick={onOpenSettings}
+              aria-label="Open Settings"
+              whileTap={{ scale: 0.94 }}
+              transition={fastSpatial}
+              className="shrink-0 w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-[var(--surface-container-high)] hover:bg-[var(--surface-container)] grid place-items-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] shadow-[var(--shadow-card)] transition-colors cursor-pointer"
+            >
+              <Settings className="w-4 h-4" aria-hidden="true" />
+            </motion.button>
+          )}
         </div>
       </header>
 
@@ -929,8 +951,8 @@ export function SharedRoomScreen({
         <div className="mt-5 grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-5 items-start">
           {/* Primary Column: Category Switcher + Quick Add + Grouped Item Stack */}
           <div className="space-y-4 min-w-0">
-            {/* Utility action strip — single row on desktop, unified tonal pills (P0-2, P0-3, P1-1, P1-3) */}
-            <div className="flex flex-wrap lg:flex-nowrap items-center gap-2">
+            {/* Utility action strip — balanced 2-col grid on mobile, single row on desktop (P1-3, P1-4) */}
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap lg:flex-nowrap items-center gap-2">
               <ExpressiveButton
                 variant="tonal"
                 size="sm"
@@ -1003,7 +1025,7 @@ export function SharedRoomScreen({
             <div
               role="tablist"
               aria-label="Room list categories"
-              className="inline-flex p-1 rounded-full bg-[var(--surface-container-low)] gap-1"
+              className="grid w-full grid-cols-2 sm:inline-flex sm:w-auto p-1 rounded-full bg-[var(--surface-container-low)] gap-1"
             >
               {(
                 [
@@ -1100,16 +1122,16 @@ export function SharedRoomScreen({
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-[12px] text-[var(--text-secondary)] inline-flex items-center">
+                <button
+                  type="button"
+                  onClick={() => setIsProfileModalOpen(true)}
+                  className="min-h-[44px] px-3 rounded-full bg-[var(--surface-container-low)] inline-flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+                >
                   <span>Adding as</span>
-                  <button
-                    type="button"
-                    onClick={() => setIsProfileModalOpen(true)}
-                    className="min-h-[44px] px-3 rounded-full inline-flex items-center font-bold text-[var(--accent-terracotta-text)] underline underline-offset-2 cursor-pointer"
-                  >
+                  <span className="font-bold text-[var(--accent-terracotta-text)]">
                     {effectiveMember.displayName}
-                  </button>
-                </p>
+                  </span>
+                </button>
                 <ExpressiveButton
                   type="submit"
                   variant="primary"
@@ -1163,9 +1185,6 @@ export function SharedRoomScreen({
                   const isFirst = idx === 0;
                   const isLast = idx === activeItems.length - 1;
                   const addedSwatch = getAvatarSwatch(item.addedByColor);
-                  const claimedSwatch = item.claimedByColor
-                    ? getAvatarSwatch(item.claimedByColor)
-                    : null;
                   const safeLink = sanitizeExternalLink(item.linkUrl);
                   const isEditingThis = editingMetaId === item.entryId;
 
@@ -1221,24 +1240,24 @@ export function SharedRoomScreen({
 
                         {/* Item details */}
                         <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p
-                              className={`text-[15px] sm:text-[16px] font-semibold leading-[1.35] ${
-                                item.state === "done"
-                                  ? "line-through text-[var(--text-secondary)]"
-                                  : "text-[var(--text-primary)]"
-                              }`}
-                            >
-                              {item.title}
-                            </p>
+                          {/* Title line (qty pills live consistently on metadata line below — P1-4) */}
+                          <p
+                            className={`text-[15px] sm:text-[16px] font-semibold leading-[1.35] ${
+                              item.state === "done"
+                                ? "line-through text-[var(--text-secondary)]"
+                                : "text-[var(--text-primary)]"
+                            }`}
+                          >
+                            {item.title}
+                          </p>
+
+                          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[12px] text-[var(--text-secondary)]">
                             {item.qtyNote && !isEditingThis && (
                               <span className="inline-flex items-center rounded-full bg-[var(--surface-container)] px-2.5 py-0.5 text-[12px] font-semibold text-[var(--text-primary)] tabular-nums">
                                 {item.qtyNote}
                               </span>
                             )}
-                          </div>
 
-                          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[12px] text-[var(--text-secondary)]">
                             <span className="inline-flex items-center gap-1.5 font-medium">
                               <span
                                 aria-hidden="true"
@@ -1256,12 +1275,6 @@ export function SharedRoomScreen({
                               className={`min-h-[44px] px-3.5 rounded-full text-[12px] font-bold cursor-pointer inline-flex items-center gap-1.5 transition-colors ${statePillClass}`}
                             >
                               <span>{stateChipLabel}</span>
-                              {claimedSwatch && item.state === "claimed" && (
-                                <span
-                                  aria-hidden="true"
-                                  className={`w-1.5 h-1.5 rounded-full ${claimedSwatch.bgClass}`}
-                                />
-                              )}
                             </motion.button>
 
                             {safeLink && !isEditingThis && (

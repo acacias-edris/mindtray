@@ -10,6 +10,7 @@ import { CompletionPill, CompletionProgressBar } from "../ui/CompletionMeter";
 interface EventChecklistCardProps {
   event: CalendarEvent;
   now: Date;
+  nowMs?: number;
   rolloverHour?: number;
   stashItems?: StashItem[];
   onToggleItem: (itemId: string) => void;
@@ -19,17 +20,19 @@ interface EventChecklistCardProps {
 export function EventChecklistCard({
   event,
   now,
+  nowMs,
   rolloverHour = 4,
   stashItems = [],
   onToggleItem,
   onOpenStash,
 }: EventChecklistCardProps) {
   const [dayOffset, setDayOffset] = useState(0);
+  const referenceNow = nowMs !== undefined ? new Date(nowMs) : now;
   const checkedCount = event.checklist.filter((item) => item.checked).length;
   const totalCount = event.checklist.length;
   const disambiguation = formatDeadZoneDisambiguation(
     new Date(event.startAt),
-    now,
+    referenceNow,
     rolloverHour,
     dayOffset,
   );
@@ -58,7 +61,7 @@ export function EventChecklistCard({
               <button
                 type="button"
                 onClick={() => setDayOffset((prev) => (prev === 0 ? 1 : 0))}
-                className="mt-1.5 min-h-[44px] px-3 py-1.5 rounded-full bg-[var(--status-amber-soft)] border border-[var(--status-amber-border)] text-[11px] font-semibold text-[var(--status-amber-text)] cursor-pointer tabular-nums"
+                className="mt-1.5 min-h-[44px] px-3 py-1.5 rounded-full bg-[var(--status-amber-soft)] text-[11px] font-semibold text-[var(--status-amber-text)] cursor-pointer tabular-nums"
               >
                 {disambiguation.toggleLabel}
               </button>

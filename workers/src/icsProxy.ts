@@ -17,12 +17,31 @@ export const MAX_ICS_REDIRECTS = 3;
 export const MAX_ICS_BYTES = 5 * 1024 * 1024; // 5 MiB safety cap
 export const ICS_FETCH_TIMEOUT_MS = 10_000;
 
+export const PROD_ALLOWED_ORIGINS = new Set([
+  "https://project-mindtray.pages.dev",
+]);
+
+export const PAGES_PREVIEW_ORIGIN_PATTERN =
+  /^https:\/\/[a-z0-9-]+\.project-mindtray\.pages\.dev$/;
+
 export const DEV_ALLOWED_ORIGINS = new Set([
   "http://localhost:5173",
   "http://127.0.0.1:5173",
   "http://localhost:4173",
   "http://127.0.0.1:4173",
 ]);
+
+export function isAllowedMindTrayOrigin(
+  requestOrigin: string | null,
+  allowedOrigin?: string,
+): boolean {
+  if (!requestOrigin) return false;
+  if (allowedOrigin && requestOrigin === allowedOrigin) return true;
+  if (PROD_ALLOWED_ORIGINS.has(requestOrigin)) return true;
+  if (PAGES_PREVIEW_ORIGIN_PATTERN.test(requestOrigin)) return true;
+  if (DEV_ALLOWED_ORIGINS.has(requestOrigin)) return true;
+  return false;
+}
 
 export interface IcsProxyOptions {
   fetchImpl?: typeof fetch;
@@ -41,9 +60,7 @@ export function buildIcsCorsHeaders(
 ): Record<string, string> {
   let matchedOrigin: string | null = null;
   if (requestOrigin) {
-    if (allowedOrigin && requestOrigin === allowedOrigin) {
-      matchedOrigin = allowedOrigin;
-    } else if (DEV_ALLOWED_ORIGINS.has(requestOrigin)) {
+    if (isAllowedMindTrayOrigin(requestOrigin, allowedOrigin)) {
       matchedOrigin = requestOrigin;
     }
   } else if (allowedOrigin) {

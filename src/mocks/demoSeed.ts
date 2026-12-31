@@ -4,6 +4,26 @@ import type {
   StashItem,
   Task,
 } from "../types/domain";
+import {
+  getLocalMemberProfile,
+  type LocalMemberProfile,
+  type SavedRoomRecord,
+} from "../lib/hlc";
+import {
+  RoomSyncSession,
+  createLocalRoom,
+  ensureActiveRoom,
+  type DecryptedRoomItem,
+} from "../lib/roomSync";
+
+export const DEMO_SIMULATED_NOW_ISO = "2026-12-22T01:45:00";
+
+export function getDemoSimulatedNow(): Date {
+  return new Date(2026, 11, 22, 1, 45, 0, 0);
+}
+
+export const DEMO_HINGLISH_VOICE_UTTERANCE =
+  "Remind me tomorrow at 11 AM to renew car insurance, I kept the spare key in the blue study box, and add 5 kg atta—actually 10 kg atta—to home groceries";
 
 export interface DemoTask {
   id: string;
@@ -105,7 +125,7 @@ export const DEMO_TRIAGE_BACKLOG: DemoTask[] = [
   },
   {
     id: "triage-4",
-    title: "Refill RO filter log",
+    title: "Replace RO filter",
     context: "Last logged 38 days ago",
     estimate: "2m",
     completed: false,
@@ -281,7 +301,7 @@ export function buildDemoVaultSeed(
   const reverseTrackers: ReverseTracker[] = [
     {
       id: "tracker-ro-filter",
-      title: "Refill RO filter log",
+      title: "Replace RO filter",
       category: "Home Maintenance",
       lastDoneAt: now - 38 * 86_400_000,
       cadenceDays: 90,
@@ -299,14 +319,27 @@ export function buildDemoVaultSeed(
       updatedAt: now,
       isDemo: true,
     },
+    {
+      id: "tracker-passport-renewal",
+      title: "Passport Renewal",
+      category: "Reference",
+      lastDoneAt: now - 420 * 86_400_000,
+      note: "Blue folder — Bedroom → Top Drawer",
+      createdAt: now - 420 * 86_400_000,
+      updatedAt: now,
+      isDemo: true,
+    },
   ];
 
-  const doctorStart = new Date(now + 9.5 * 3_600_000);
+  const demoAnchorMs = getDemoSimulatedNow().getTime();
+  const baseNowMs = Number.isFinite(now) ? now : demoAnchorMs;
+  // Always anchor Doctor Visit +9.5h ahead of the active seed clock (1:45 AM demo -> Tue 11:15 AM, in 9.5 hrs).
+  const doctorStartMs = baseNowMs + 9.5 * 3_600_000;
   const calendarEvents: CalendarEvent[] = [
     {
       id: DEMO_EVENT_PREP.id,
       title: DEMO_EVENT_PREP.title,
-      startAt: doctorStart.getTime(),
+      startAt: doctorStartMs,
       location: "Indiranagar Clinic",
       source: "manual",
       checklist: DEMO_EVENT_PREP.items.map((item) => ({
@@ -316,8 +349,8 @@ export function buildDemoVaultSeed(
         stashLocation: item.stashLocation,
         stashItemId: item.id === "prep-insurance" ? "stash-insurance-card" : undefined,
       })),
-      createdAt: now,
-      updatedAt: now,
+      createdAt: baseNowMs,
+      updatedAt: baseNowMs,
       isDemo: true,
     },
   ];
@@ -329,4 +362,88 @@ export function buildDemoVaultSeed(
     calendarEvents,
     pinnedTaskId: DEMO_PINNED_TASK.id,
   };
+}
+
+export interface SeedDemoSharedRoomOptions {
+  room?: SavedRoomRecord;
+  roomName?: string;
+  createFreshRoom?: boolean;
+  member?: LocalMemberProfile;
+  now?: number;
+}
+
+export interface SeedDemoSharedRoomResult {
+  room: SavedRoomRecord;
+  items: DecryptedRoomItem[];
+  addedCount: number;
+}
+
+/**
+ * Populates a local E2EE shared household room with `DEMO_SHARED_ROOM_ITEMS`
+ * (3 Groceries: Open, Claimed, Done + 1 Wish Board item).
+ * Safe to call repeatedly — skips items whose title and kind already exist.
+ * NEVER call automatically on fresh launch — only from explicit demo mode or tests.
+ */
+export async function seedDemoSharedRoom(
+  options: SeedDemoSharedRoomOptions = {},
+): Promise<SeedDemoSharedRoomResult> {
+  const room =
+    options.room ??
+    (options.createFreshRoom
+      ? await createLocalRoom({ name: options.roomName ?? "Home Groceries" })
+      : await ensureActiveRoom());
+
+  const existingProfile = options.member ?? (await getLocalMemberProfile());
+  const now = options.now ?? Date.now();
+  const baseMember: LocalMemberProfile = existingProfile ?? {
+    id: "default",
+    displayName: "You",
+    avatarColorToken: "terracotta",
+    updatedAt: now,
+  };
+
+  const session = new RoomSyncSession(room);
+  try {
+    const existingItems = await session.init();
+    const existingKeys = new Set(
+      existingItems
+        .filter((item) => !item.deleted)
+        .map((item) => `${item.kind}:${item.title.trim().toLowerCase()}`),
+    );
+
+    let addedCount = 0;
+
+    for (const sample of DEMO_SHARED_ROOM_ITEMS) {
+      const dedupeKey = `${sample.kind}:${sample.title.trim().toLowerCase()}`;
+      if (existingKeys.has(dedupeKey)) continue;
+
+      const actorName = sample.claimedByName ?? baseMember.displayName;
+      const actorMember: LocalMemberProfile = sample.claimedByName
+        ? {
+            id: `demo-member-${actorName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+            displayName: actorName,
+            avatarColorToken: sample.claimedByColor ?? "sage",
+            updatedAt: now,
+          }
+        : baseMember;
+
+      await session.hydrateDemoItemLocalOnly({
+        kind: sample.kind,
+        title: sample.title,
+        qtyNote: sample.qtyNote,
+        linkUrl: sample.linkUrl,
+        state: sample.state,
+        member: baseMember,
+        claimedMember: sample.state !== "open" ? actorMember : undefined,
+        now,
+      });
+      existingKeys.add(dedupeKey);
+      addedCount += 1;
+    }
+
+    const items = await session.getItems();
+    return { room, items, addedCount };
+  } finally {
+    session.destroy();
+  }
 }

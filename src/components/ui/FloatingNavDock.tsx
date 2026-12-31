@@ -35,12 +35,12 @@ export function FloatingNavDock({
     <div
       aria-hidden={hidden || undefined}
       inert={hidden ? true : undefined}
-      className={hidden ? "hidden" : undefined}
+      className={hidden ? "opacity-0 pointer-events-none" : undefined}
     >
-      {/* Lightweight linear fade scrim for 120fps WebView scrolling */}
+      {/* Lightweight opaque-bottom linear fade scrim so scrolling cards never peek behind dock */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-24 bg-[linear-gradient(to_top,var(--surface-canvas)_40%,transparent)]"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-[112px] bg-[linear-gradient(to_top,var(--surface-canvas)_54%,color-mix(in_srgb,var(--surface-canvas)_82%,transparent)_78%,transparent_100%)]"
       />
 
       <div

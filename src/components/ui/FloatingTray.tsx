@@ -61,35 +61,47 @@ export function FloatingTray({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 24, scale: 0.97 }}
             transition={defaultSpatial}
-            className="relative z-50 w-full max-w-[460px] max-h-[calc(100dvh-64px)] overflow-y-auto overscroll-contain rounded-[28px] bg-[var(--surface-container-high)] shadow-[var(--shadow-dock)] p-5"
+            className="relative z-50 w-full max-w-[460px] max-h-[calc(100dvh-48px)] flex flex-col overflow-hidden rounded-[28px] bg-[var(--surface-container-high)] shadow-[var(--shadow-dock)]"
           >
-            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--border-subtle)]" />
+            {/* Fixed sheet handle & header */}
+            <div className="shrink-0 px-5 pt-4 pb-3 border-b border-[var(--border-subtle)]">
+              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--border-subtle)]" />
 
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h2 className="text-[18px] font-bold tracking-[-0.02em] text-[var(--text-primary)]">
-                  {title}
-                </h2>
-                {subtitle && (
-                  <p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">
-                    {subtitle}
-                  </p>
-                )}
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="text-[18px] font-bold tracking-[-0.02em] text-[var(--text-primary)]">
+                    {title}
+                  </h2>
+                  {subtitle && (
+                    <p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">
+                      {subtitle}
+                    </p>
+                  )}
+                </div>
+
+                <motion.button
+                  type="button"
+                  aria-label={`Close ${title}`}
+                  onClick={onClose}
+                  whileTap={{ scale: 0.92 }}
+                  transition={fastSpatial}
+                  className="self-start shrink-0 w-11 h-11 rounded-full bg-[var(--surface-container-low)] text-[var(--text-secondary)] grid place-items-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </motion.button>
               </div>
-
-              <motion.button
-                type="button"
-                aria-label={`Close ${title}`}
-                onClick={onClose}
-                whileTap={{ scale: 0.92 }}
-                transition={fastSpatial}
-                className="self-start shrink-0 w-11 h-11 rounded-full bg-[var(--surface-container-low)] text-[var(--text-secondary)] grid place-items-center cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </motion.button>
             </div>
 
-            <div className="mt-4">{children}</div>
+            {/* Inner scroll area so rounded corners never clip native scrollbars */}
+            <div className="relative flex-1 min-h-0 flex flex-col">
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 py-4">
+                {children}
+              </div>
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-5 bg-[linear-gradient(to_top,var(--surface-container-high),transparent)]"
+              />
+            </div>
           </motion.section>
         </div>
       )}

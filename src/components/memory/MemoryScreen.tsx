@@ -6,6 +6,7 @@ import {
   Moon,
   Plus,
   Search,
+  Settings,
   Sun,
   UserRound,
   X,
@@ -173,6 +174,7 @@ export interface MemoryScreenProps {
   nowMs?: number;
   theme?: AppTheme;
   onToggleTheme?: () => void;
+  onOpenSettings?: () => void;
   viewState?: ViewStateMode;
   errorMessage?: string;
   onRetry?: () => void;
@@ -202,7 +204,7 @@ export interface MemoryScreenProps {
 }
 
 const INPUT_CLASS =
-  "w-full min-h-[44px] px-3.5 rounded-[14px] bg-[var(--surface-card)] text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/70 border border-[var(--border-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--accent-terracotta)] focus-visible:outline-offset-2";
+  "w-full min-h-[44px] px-3.5 rounded-[14px] bg-[var(--surface-card)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-terracotta)]";
 
 export function MemoryScreen({
   trackers,
@@ -211,6 +213,7 @@ export function MemoryScreen({
   nowMs,
   theme = "daylight",
   onToggleTheme,
+  onOpenSettings,
   viewState = "default",
   errorMessage,
   onRetry,
@@ -332,7 +335,7 @@ export function MemoryScreen({
       animate={{ opacity: 1, y: 0 }}
       transition={slowSpatial}
       aria-label="Memory vault"
-      className="mx-auto w-full max-w-[460px] lg:max-w-[960px] px-4 pt-6 pb-[calc(124px+env(safe-area-inset-bottom))]"
+      className="mx-auto w-full max-w-[460px] lg:max-w-[960px] px-4 pt-6 pb-[calc(128px+env(safe-area-inset-bottom))]"
     >
       <header className="mb-6 flex items-start justify-between gap-4">
         <div className="min-w-0">
@@ -341,40 +344,55 @@ export function MemoryScreen({
             <span>Memory</span>
           </div>
           <h1 className="mt-1.5 text-[24px] sm:text-[28px] font-bold tracking-[-0.025em] leading-[1.15] text-[var(--text-primary)]">
-            Reverse Trackers & Home Stash
+            Trackers & Home Stash
           </h1>
           <p className="mt-1 text-[14px] text-[var(--text-secondary)]">
             When you last handled recurring chores and where spare items live.
           </p>
         </div>
 
-        {onToggleTheme && (
-          <motion.button
-            type="button"
-            onClick={onToggleTheme}
-            aria-label={
-              theme === "daylight"
-                ? "Switch to Night Owl theme"
-                : "Switch to Daylight Paper theme"
-            }
-            aria-pressed={theme === "night-owl"}
-            whileTap={{ scale: 0.94 }}
-            transition={fastEffects}
-            className="shrink-0 min-h-[44px] min-w-[44px] px-3.5 rounded-full bg-[var(--surface-container-high)] flex items-center justify-center gap-2 text-[12px] font-semibold text-[var(--text-primary)] cursor-pointer"
-          >
-            {theme === "daylight" ? (
-              <>
-                <Moon className="w-4 h-4 text-[var(--accent-terracotta-text)]" />
-                <span className="hidden sm:inline">Night Owl</span>
-              </>
-            ) : (
-              <>
-                <Sun className="w-4 h-4 text-[var(--status-amber-text)]" />
-                <span className="hidden sm:inline">Daylight</span>
-              </>
-            )}
-          </motion.button>
-        )}
+        <div className="shrink-0 flex items-center gap-2">
+          {onToggleTheme && (
+            <motion.button
+              type="button"
+              onClick={onToggleTheme}
+              aria-label={
+                theme === "daylight"
+                  ? "Switch to Night Owl theme"
+                  : "Switch to Daylight Paper theme"
+              }
+              aria-pressed={theme === "night-owl"}
+              whileTap={{ scale: 0.94 }}
+              transition={fastEffects}
+              className="shrink-0 min-h-[44px] min-w-[44px] px-3.5 rounded-full bg-[var(--surface-container-high)] flex items-center justify-center gap-2 text-[12px] font-semibold text-[var(--text-primary)] cursor-pointer"
+            >
+              {theme === "daylight" ? (
+                <>
+                  <Moon className="w-4 h-4 text-[var(--accent-terracotta-text)]" />
+                  <span className="hidden sm:inline">Night Owl</span>
+                </>
+              ) : (
+                <>
+                  <Sun className="w-4 h-4 text-[var(--status-amber-text)]" />
+                  <span className="hidden sm:inline">Daylight</span>
+                </>
+              )}
+            </motion.button>
+          )}
+
+          {onOpenSettings && (
+            <motion.button
+              type="button"
+              onClick={onOpenSettings}
+              aria-label="Open Settings"
+              whileTap={{ scale: 0.94 }}
+              transition={fastEffects}
+              className="shrink-0 w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-[var(--surface-container-high)] hover:bg-[var(--surface-container)] grid place-items-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+            >
+              <Settings className="w-4 h-4" aria-hidden="true" />
+            </motion.button>
+          )}
+        </div>
       </header>
 
       {viewState === "loading" && <StateBanner mode="loading" />}
@@ -639,8 +657,8 @@ export function MemoryScreen({
                   type="search"
                   value={stashQuery}
                   onChange={(event) => setStashQuery(event.target.value)}
-                  placeholder="Search charger, chabi, passport"
-                  className={`${INPUT_CLASS} min-w-0 text-sm pl-10`}
+                  placeholder="Search keys, charger, docs"
+                  className={`${INPUT_CLASS} min-w-0 flex-1 text-sm pl-10`}
                 />
               </label>
 
@@ -652,7 +670,7 @@ export function MemoryScreen({
                 transition={fastSpatial}
                 className={`shrink-0 min-h-[44px] px-3.5 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors tabular-nums ${
                   lentFilterOnly
-                    ? "bg-[var(--status-amber-soft)] text-[var(--status-amber-text)] border border-[var(--status-amber-border)]"
+                    ? "bg-[var(--status-amber-soft)] text-[var(--status-amber-text)]"
                     : "bg-[var(--surface-container-low)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 }`}
               >
@@ -879,7 +897,7 @@ export function MemoryScreen({
                                 onClick={() => onToggleStashReturned(item.id)}
                                 whileTap={{ scale: 0.96 }}
                                 transition={fastSpatial}
-                                className="shrink-0 min-h-[44px] px-3 rounded-full bg-[var(--status-sage-soft)] text-[var(--status-sage)] text-[12px] font-semibold cursor-pointer whitespace-nowrap"
+                                className="shrink-0 min-h-[44px] px-3 rounded-full bg-[var(--status-sage-soft)] text-[var(--status-sage-text)] text-[12px] font-semibold cursor-pointer whitespace-nowrap"
                               >
                                 Returned
                               </motion.button>

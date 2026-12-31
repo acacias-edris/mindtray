@@ -288,13 +288,13 @@ export function SingleTaskAnchor({
                   }`}
                 />
                 <span
-                  className="tabular-nums inline-flex items-center gap-1"
+                  className="tabular-nums inline-flex items-center gap-1.5"
                   aria-label={`${timerRunning ? "Working" : "Paused"} ${formattedTime}`}
                 >
-                  <span>{timerRunning ? "Working" : "Paused"}</span>
-                  <span className="normal-case tracking-normal font-semibold text-[var(--text-primary)] inline-flex items-center">
+                  <span>{timerRunning ? "WORKING" : "PAUSED"}</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="normal-case tracking-normal font-semibold text-[var(--text-primary)] inline-flex items-center gap-1">
                     <NumberFlow value={minutes} suffix="m" />
-                    <span className="mx-0.5">&nbsp;</span>
                     <NumberFlow
                       value={seconds}
                       format={{ minimumIntegerDigits: 2 }}
@@ -336,7 +336,7 @@ export function SingleTaskAnchor({
             }}
             whileTap={{ scale: 0.95 }}
             transition={fastSpatial}
-            className="min-h-[44px] flex-1 px-3 rounded-full bg-[var(--status-sage-soft)] text-[var(--status-sage)] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            className="min-h-[44px] flex-1 px-3 rounded-full bg-[var(--status-sage-soft)] text-[var(--status-sage-text)] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Check className="w-3.5 h-3.5 shrink-0" />
             <span>Complete</span>
@@ -369,7 +369,7 @@ export function SingleTaskAnchor({
                 : "Pop out floating focus pill"
             }
             aria-pressed={pipOpen || inAppPillOpen}
-            className="min-h-[44px] w-11 shrink-0 rounded-full bg-[var(--surface-container-low)] text-[var(--text-primary)] grid place-items-center cursor-pointer"
+            className="min-h-[44px] min-w-[44px] w-11 h-11 shrink-0 rounded-full bg-[var(--surface-container-low)] text-[var(--text-primary)] grid place-items-center cursor-pointer"
           >
             <PictureInPicture2 className="w-4 h-4" />
           </motion.button>
@@ -424,7 +424,7 @@ export function SingleTaskAnchor({
               type="button"
               onClick={() => onToggleTimer(!timerRunning, elapsedSeconds)}
               aria-label={timerRunning ? "Pause floating timer" : "Resume floating timer"}
-              className="w-9 h-9 rounded-full bg-[var(--surface-container-low)] text-[var(--text-primary)] grid place-items-center cursor-pointer"
+              className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-[var(--surface-container-low)] text-[var(--text-primary)] grid place-items-center cursor-pointer"
             >
               {timerRunning ? (
                 <Pause className="w-3.5 h-3.5" />
@@ -436,7 +436,7 @@ export function SingleTaskAnchor({
               type="button"
               onClick={() => setInAppPillOpen(false)}
               aria-label="Close floating focus pill"
-              className="w-9 h-9 rounded-full bg-[var(--surface-container-low)] text-[var(--text-secondary)] grid place-items-center cursor-pointer"
+              className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-[var(--surface-container-low)] text-[var(--text-secondary)] grid place-items-center cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>

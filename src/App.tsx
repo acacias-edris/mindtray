@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RotateCcw, X } from "lucide-react";
+import { RotateCcw, RefreshCw, X } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { SharedRoomScreen } from "./components/lists/SharedRoomScreen";
 import { MemoryScreen, setLentToTag } from "./components/memory/MemoryScreen";
@@ -8,34 +8,85 @@ import {
   FloatingNavDock,
   type NavTab,
 } from "./components/ui/FloatingNavDock";
+import { SettingsTray } from "./components/ui/SettingsTray";
 import {
   VoiceCaptureTray,
   type SharedDispatchFeedback,
 } from "./components/voice/VoiceCaptureTray";
 import { parseRoomLocation, type ParsedRoomLink } from "./lib/cryptoRoom";
 import {
+  clearVault,
   deleteReverseTracker,
   deleteStashItem,
   deleteTask,
   getAllReverseTrackers,
   getAllStashItems,
   getAllTasks,
+  getSettings,
   putAirlockItem,
   putReverseTracker,
   putStashItem,
   putTask,
+  saveSettings,
+  seedDemoData,
 } from "./lib/db";
+import { clearRoomsDb } from "./lib/hlc";
 import { fastSpatial } from "./lib/motion";
-import { getLogicalDate } from "./lib/nightOwl";
+import {
+  DEFAULT_ROLLOVER_HOUR,
+  getLogicalDate,
+  getNightOwlHeader,
+} from "./lib/nightOwl";
+import {
+  applyMindTrayPwaUpdate,
+  registerMindTrayPwa,
+  syncThemeColorMeta,
+} from "./lib/pwa";
 import { dispatchAirlockActionToRoom } from "./lib/roomSync";
 import type { ParsedVoiceAction } from "./lib/voiceParser";
+import {
+  DEMO_HINGLISH_VOICE_UTTERANCE,
+  getDemoSimulatedNow,
+  seedDemoSharedRoom,
+} from "./mocks/demoSeed";
 import type { ReverseTracker, StashItem, Task } from "./types/domain";
 import type { AirlockItem } from "./types/voice";
+
+const DEMO_CLOCK_SESSION_KEY = "mindtray-demo-clock";
 
 interface UndoEntry {
   id: string;
   label: string;
-  revert: () => Promise<void>;
+  revert?: () => Promise<void>;
+}
+
+interface PwaToastState {
+  kind: "offline-ready" | "need-refresh";
+}
+
+function readDemoClockSessionFlag(): boolean {
+  try {
+    return (
+      typeof window !== "undefined" &&
+      window.sessionStorage.getItem(DEMO_CLOCK_SESSION_KEY) === "1"
+    );
+  } catch (err) {
+    console.warn("Unable to read demo clock session state:", err);
+    return false;
+  }
+}
+
+function writeDemoClockSessionFlag(active: boolean): void {
+  try {
+    if (typeof window === "undefined") return;
+    if (active) {
+      window.sessionStorage.setItem(DEMO_CLOCK_SESSION_KEY, "1");
+    } else {
+      window.sessionStorage.removeItem(DEMO_CLOCK_SESSION_KEY);
+    }
+  } catch (err) {
+    console.warn("Unable to persist demo clock session state:", err);
+  }
 }
 
 export function App() {
@@ -51,10 +102,31 @@ export function App() {
     initialParsedRoom,
   );
   const [theme, setTheme] = useState<AppTheme>("daylight");
+  const [rolloverHour, setRolloverHour] = useState<number>(DEFAULT_ROLLOVER_HOUR);
   const [isVoiceTrayOpen, setIsVoiceTrayOpen] = useState(false);
+  const [voiceInitialTranscript, setVoiceInitialTranscript] = useState("");
   const [isTriageTrayOpen, setIsTriageTrayOpen] = useState(false);
   const [isListsTrayOpen, setIsListsTrayOpen] = useState(false);
+  const [isSettingsTrayOpen, setIsSettingsTrayOpen] = useState(false);
   const [vaultVersion, setVaultVersion] = useState(0);
+
+  // Demo mode state (explicit opt-in only)
+  const [isDemoActive, setIsDemoActive] = useState(false);
+  const [isDemoBusy, setIsDemoBusy] = useState(false);
+  const [demoDismissed, setDemoDismissed] = useState(false);
+  const [simulatedNow, setSimulatedNow] = useState<Date | null>(null);
+  const [liveNow, setLiveNow] = useState<Date>(() => new Date());
+
+  // Single authoritative clock threaded to Today, Upcoming Prep, Memory & Voice (P0-1)
+  const effectiveNow = isDemoActive && simulatedNow ? simulatedNow : liveNow;
+
+  useEffect(() => {
+    if (isDemoActive) return;
+    const interval = window.setInterval(() => {
+      setLiveNow(new Date());
+    }, 30_000);
+    return () => window.clearInterval(interval);
+  }, [isDemoActive]);
 
   // Memory screen live IndexedDB state
   const [memoryTrackers, setMemoryTrackers] = useState<ReverseTracker[]>([]);
@@ -63,13 +135,61 @@ export function App() {
   const [memoryLoading, setMemoryLoading] = useState(false);
   const [memoryError, setMemoryError] = useState<string | null>(null);
 
-  // Undo toast for voice-committed private actions
+  // Undo / status toast for voice-committed private actions & demo errors
   const [undoToast, setUndoToast] = useState<UndoEntry | null>(null);
   const undoTimerRef = useRef<number | null>(null);
 
+  // Calm PWA status toast (offline-ready / update-ready)
+  const [pwaToast, setPwaToast] = useState<PwaToastState | null>(null);
+  const pwaTimerRef = useRef<number | null>(null);
+
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
+    syncThemeColorMeta(theme);
   }, [theme]);
+
+  useEffect(() => {
+    registerMindTrayPwa({
+      onOfflineReady() {
+        if (pwaTimerRef.current !== null) {
+          window.clearTimeout(pwaTimerRef.current);
+        }
+        setPwaToast({ kind: "offline-ready" });
+        pwaTimerRef.current = window.setTimeout(() => {
+          setPwaToast(null);
+          pwaTimerRef.current = null;
+        }, 5000);
+      },
+      onNeedRefresh() {
+        if (pwaTimerRef.current !== null) {
+          window.clearTimeout(pwaTimerRef.current);
+          pwaTimerRef.current = null;
+        }
+        setPwaToast({ kind: "need-refresh" });
+      },
+    });
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void getSettings()
+      .then((loaded) => {
+        if (cancelled) return;
+        setRolloverHour(loaded.rolloverHour);
+        setIsDemoActive(loaded.demoModeEnabled);
+        if (loaded.demoModeEnabled && readDemoClockSessionFlag()) {
+          setSimulatedNow((prev) => prev ?? getDemoSimulatedNow());
+        } else {
+          setSimulatedNow(null);
+        }
+      })
+      .catch((err: unknown) => {
+        console.warn("Could not read settings in App:", err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [vaultVersion]);
 
   // Listen for `/r/:roomId#<seed>` route changes and enforce no-referrer on /r/* routes.
   useEffect(() => {
@@ -105,6 +225,9 @@ export function App() {
     return () => {
       if (undoTimerRef.current !== null) {
         window.clearTimeout(undoTimerRef.current);
+      }
+      if (pwaTimerRef.current !== null) {
+        window.clearTimeout(pwaTimerRef.current);
       }
     };
   }, []);
@@ -152,6 +275,78 @@ export function App() {
   const handleToggleTheme = () => {
     setTheme((prev) => (prev === "daylight" ? "night-owl" : "daylight"));
   };
+
+  const resetAppDemoState = useCallback(() => {
+    writeDemoClockSessionFlag(false);
+    setSimulatedNow(null);
+    setIsDemoActive(false);
+    setDemoDismissed(false);
+    setRolloverHour(DEFAULT_ROLLOVER_HOUR);
+    setTheme("daylight");
+    setVoiceInitialTranscript("");
+    bumpVault();
+  }, [bumpVault]);
+
+  const handleStartDemo = useCallback(async () => {
+    if (isDemoBusy) return;
+    setIsDemoBusy(true);
+    try {
+      const simNow = getDemoSimulatedNow();
+      const simHeader = getNightOwlHeader(simNow, rolloverHour);
+      await seedDemoData(simHeader.logicalDate, simNow.getTime());
+      await seedDemoSharedRoom({ now: simNow.getTime() });
+      await saveSettings({ theme: "night-owl", demoModeEnabled: true });
+      writeDemoClockSessionFlag(true);
+      setTheme("night-owl");
+      setSimulatedNow(simNow);
+      setIsDemoActive(true);
+      setDemoDismissed(false);
+      bumpVault();
+    } catch (err) {
+      console.error("Failed to start 1:45 AM demo:", err);
+      showUndoToast({
+        id: `demo-start-err-${Date.now()}`,
+        label: "Could not load demo data. Try again.",
+      });
+    } finally {
+      setIsDemoBusy(false);
+    }
+  }, [bumpVault, isDemoBusy, rolloverHour, showUndoToast]);
+
+  const handleExitDemo = useCallback(async () => {
+    if (isDemoBusy) return;
+    setIsDemoBusy(true);
+    try {
+      await Promise.all([clearVault(), clearRoomsDb()]);
+      resetAppDemoState();
+    } catch (err) {
+      console.error("Failed to exit and reset demo:", err);
+      showUndoToast({
+        id: `demo-reset-err-${Date.now()}`,
+        label: "Could not reset local vault. Try again.",
+      });
+    } finally {
+      setIsDemoBusy(false);
+    }
+  }, [isDemoBusy, resetAppDemoState, showUndoToast]);
+
+  const handleSettingsResetComplete = useCallback(async () => {
+    try {
+      await clearRoomsDb();
+      resetAppDemoState();
+    } catch (err) {
+      console.error("Failed to clear shared rooms during reset:", err);
+      showUndoToast({
+        id: `rooms-reset-err-${Date.now()}`,
+        label: "Cleared vault, but could not clear saved shared rooms.",
+      });
+    }
+  }, [resetAppDemoState, showUndoToast]);
+
+  const handleRunDemoVoiceUtterance = useCallback(() => {
+    setVoiceInitialTranscript(DEMO_HINGLISH_VOICE_UTTERANCE);
+    setIsVoiceTrayOpen(true);
+  }, []);
 
   // --- VoiceCaptureTray IndexedDB commit handlers ---
   const handleCommitPersonalAction = useCallback(
@@ -426,7 +621,11 @@ export function App() {
     await handleAddStashItem({ name: task.title, room, spot, lentTo });
   };
 
-  const isAnyTrayOpen = isVoiceTrayOpen || isTriageTrayOpen || isListsTrayOpen;
+  const isAnyTrayOpen =
+    isVoiceTrayOpen ||
+    isTriageTrayOpen ||
+    isListsTrayOpen ||
+    isSettingsTrayOpen;
 
   return (
     <MotionConfig reducedMotion="user">
@@ -439,6 +638,15 @@ export function App() {
               onTrayOpenChange={setIsTriageTrayOpen}
               vaultVersion={vaultVersion}
               onOpenMemory={() => setActiveTab("memory")}
+              onOpenSettings={() => setIsSettingsTrayOpen(true)}
+              demoModeActive={isDemoActive}
+              simulatedNow={isDemoActive && simulatedNow ? effectiveNow : null}
+              onStartDemo={() => void handleStartDemo()}
+              onExitDemo={() => void handleExitDemo()}
+              onRunDemoVoiceUtterance={handleRunDemoVoiceUtterance}
+              demoBannerDismissed={demoDismissed}
+              onDismissDemoBanner={() => setDemoDismissed(true)}
+              isDemoBusy={isDemoBusy}
             />
           )}
 
@@ -446,8 +654,10 @@ export function App() {
             <SharedRoomScreen
               theme={theme}
               onToggleTheme={handleToggleTheme}
+              onOpenSettings={() => setIsSettingsTrayOpen(true)}
               onTrayOpenChange={setIsListsTrayOpen}
               vaultVersion={vaultVersion}
+              demoModeActive={isDemoActive}
               initialRoomLink={pendingRoomLink}
               onConsumeInitialRoomLink={() => setPendingRoomLink(null)}
             />
@@ -458,8 +668,10 @@ export function App() {
               trackers={memoryTrackers}
               stashItems={memoryStash}
               completedTasks={memoryTasks.filter((t) => t.completed)}
+              nowMs={effectiveNow.getTime()}
               theme={theme}
               onToggleTheme={handleToggleTheme}
+              onOpenSettings={() => setIsSettingsTrayOpen(true)}
               viewState={
                 memoryLoading
                   ? "loading"
@@ -507,22 +719,26 @@ export function App() {
                 {undoToast.label}
               </span>
               <div className="shrink-0 flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const entry = undoToast;
-                    if (undoTimerRef.current !== null) {
-                      window.clearTimeout(undoTimerRef.current);
-                      undoTimerRef.current = null;
-                    }
-                    setUndoToast(null);
-                    void entry.revert();
-                  }}
-                  className="min-h-[44px] px-3 rounded-full bg-[var(--accent-terracotta-soft)] text-[var(--accent-terracotta-text)] text-[12px] font-bold inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Undo</span>
-                </button>
+                {undoToast.revert && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const entry = undoToast;
+                      if (undoTimerRef.current !== null) {
+                        window.clearTimeout(undoTimerRef.current);
+                        undoTimerRef.current = null;
+                      }
+                      setUndoToast(null);
+                      if (entry.revert) {
+                        void entry.revert();
+                      }
+                    }}
+                    className="min-h-[44px] px-3 rounded-full bg-[var(--accent-terracotta-soft)] text-[var(--accent-terracotta-text)] text-[12px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Undo</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -542,17 +758,84 @@ export function App() {
           )}
         </AnimatePresence>
 
+        {/* Calm PWA Offline-Ready / Update Toast */}
+        <AnimatePresence>
+          {pwaToast && !undoToast && (
+            <motion.div
+              key={`pwa-${pwaToast.kind}`}
+              role="status"
+              aria-live="polite"
+              initial={{ opacity: 0, y: 16, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12, scale: 0.96 }}
+              transition={fastSpatial}
+              className="fixed left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-32px)] max-w-[428px] rounded-full bg-[var(--surface-container-high)] shadow-[var(--shadow-dock)] pl-4 pr-1.5 py-1.5 flex items-center justify-between gap-2"
+              style={{
+                bottom: isAnyTrayOpen
+                  ? "calc(20px + env(safe-area-inset-bottom, 0px))"
+                  : "calc(88px + env(safe-area-inset-bottom, 0px))",
+              }}
+            >
+              <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-[var(--text-primary)]">
+                {pwaToast.kind === "need-refresh"
+                  ? "New version ready"
+                  : "Ready to work offline"}
+              </span>
+              <div className="shrink-0 flex items-center gap-1">
+                {pwaToast.kind === "need-refresh" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPwaToast(null);
+                      void applyMindTrayPwaUpdate(true);
+                    }}
+                    className="min-h-[44px] px-3 rounded-full bg-[var(--accent-terracotta-soft)] text-[var(--accent-terracotta-text)] text-[12px] font-bold inline-flex items-center gap-1 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent-terracotta)] focus-visible:outline-offset-2"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Update</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (pwaTimerRef.current !== null) {
+                      window.clearTimeout(pwaTimerRef.current);
+                      pwaTimerRef.current = null;
+                    }
+                    setPwaToast(null);
+                  }}
+                  aria-label="Dismiss PWA notice"
+                  className="w-11 h-11 rounded-full text-[var(--text-secondary)] grid place-items-center cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent-terracotta)] focus-visible:outline-offset-2"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         <FloatingNavDock
           activeTab={activeTab}
           onSelectTab={setActiveTab}
-          onVoicePress={() => setIsVoiceTrayOpen((prev) => !prev)}
+          onVoicePress={() =>
+            setIsVoiceTrayOpen((prev) => {
+              if (prev) setVoiceInitialTranscript("");
+              return !prev;
+            })
+          }
           isVoiceActive={isVoiceTrayOpen}
           hidden={isAnyTrayOpen}
         />
 
         <VoiceCaptureTray
           open={isVoiceTrayOpen}
-          onClose={() => setIsVoiceTrayOpen(false)}
+          onClose={() => {
+            setIsVoiceTrayOpen(false);
+            setVoiceInitialTranscript("");
+          }}
+          now={isDemoActive && simulatedNow ? effectiveNow : undefined}
+          rolloverHour={rolloverHour}
+          initialTranscript={voiceInitialTranscript}
           onCommitPersonalAction={(action) =>
             void handleCommitPersonalAction(action)
           }
@@ -560,6 +843,15 @@ export function App() {
           onDismissSharedAction={(action) =>
             void handleDismissSharedAction(action)
           }
+        />
+
+        <SettingsTray
+          open={isSettingsTrayOpen}
+          onClose={() => setIsSettingsTrayOpen(false)}
+          onVaultChange={bumpVault}
+          onRolloverHourChange={(hour) => setRolloverHour(hour)}
+          onCalendarImported={() => bumpVault()}
+          onResetComplete={() => void handleSettingsResetComplete()}
         />
       </div>
     </MotionConfig>
