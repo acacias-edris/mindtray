@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Check, ShieldAlert, X } from "lucide-react";
 import { motion } from "motion/react";
+import { hapticAirlockConfirm, hapticSelection } from "../../lib/haptics";
 import { defaultSpatial, fastSpatial } from "../../lib/motion";
 import type { ParsedVoiceAction } from "../../lib/voiceParser";
 import type { AirlockStatus } from "../../types/voice";
@@ -39,6 +40,7 @@ export function SharedAirlockCard({
 
   const handleConfirm = () => {
     if (!isPending) return;
+    void hapticAirlockConfirm();
     if (controlledStatus === undefined) {
       setInternalStatus("APPROVED");
     }
@@ -47,6 +49,7 @@ export function SharedAirlockCard({
 
   const handleDismiss = () => {
     if (!isPending) return;
+    void hapticSelection();
     if (controlledStatus === undefined) {
       setInternalStatus("DISMISSED");
     }

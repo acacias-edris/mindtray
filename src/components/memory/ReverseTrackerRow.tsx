@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import NumberFlow from "@number-flow/react";
 import { Calendar, Check, MessageSquare, RotateCcw } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
+import { hapticCheckOff } from "../../lib/haptics";
 import { defaultSpatial, fastEffects, fastSpatial } from "../../lib/motion";
 import type { ReverseTracker } from "../../types/domain";
 import { GroupedCard } from "../ui/GroupedCard";
@@ -222,6 +223,7 @@ export function ReverseTrackerRow({
 
   const handleJustDidIt = () => {
     if (isHoldingSage) return;
+    void hapticCheckOff();
     const resetAt = Date.now();
     const trimmedNote = noteDraft.trim() || undefined;
     setIsPopoverOpen(false);

@@ -1,5 +1,6 @@
 import { Archive, ListChecks, Mic, Sun } from "lucide-react";
 import { motion } from "motion/react";
+import { hapticSelection } from "../../lib/haptics";
 import { fastSpatial } from "../../lib/motion";
 
 export type NavTab = "today" | "lists" | "memory";
@@ -61,7 +62,10 @@ export function FloatingNavDock({
                 <motion.button
                   key={id}
                   type="button"
-                  onClick={() => onSelectTab(id)}
+                  onClick={() => {
+                    if (!isActive) void hapticSelection();
+                    onSelectTab(id);
+                  }}
                   aria-current={isActive ? "page" : undefined}
                   whileTap={{ scale: 0.96 }}
                   transition={fastSpatial}

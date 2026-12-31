@@ -24,6 +24,11 @@ export const PROD_ALLOWED_ORIGINS = new Set([
 export const PAGES_PREVIEW_ORIGIN_PATTERN =
   /^https:\/\/[a-z0-9-]+\.project-mindtray\.pages\.dev$/;
 
+export const CAPACITOR_ALLOWED_ORIGINS = new Set([
+  "https://localhost",
+  "capacitor://localhost",
+]);
+
 export const DEV_ALLOWED_ORIGINS = new Set([
   "http://localhost:5173",
   "http://127.0.0.1:5173",
@@ -39,6 +44,7 @@ export function isAllowedMindTrayOrigin(
   if (allowedOrigin && requestOrigin === allowedOrigin) return true;
   if (PROD_ALLOWED_ORIGINS.has(requestOrigin)) return true;
   if (PAGES_PREVIEW_ORIGIN_PATTERN.test(requestOrigin)) return true;
+  if (CAPACITOR_ALLOWED_ORIGINS.has(requestOrigin)) return true;
   if (DEV_ALLOWED_ORIGINS.has(requestOrigin)) return true;
   return false;
 }

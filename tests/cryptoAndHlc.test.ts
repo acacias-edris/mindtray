@@ -730,11 +730,15 @@ describe("M4 Stateless .ics Proxy — SSRF Blocking & Zero-Log Hygiene", () => {
   it("allows deployed Cloudflare Pages production and preview origins while rejecting spoofs", async () => {
     expect(isAllowedMindTrayOrigin("https://project-mindtray.pages.dev")).toBe(true);
     expect(isAllowedMindTrayOrigin("https://pr-42-preview.project-mindtray.pages.dev")).toBe(true);
+    expect(isAllowedMindTrayOrigin("https://localhost")).toBe(true);
+    expect(isAllowedMindTrayOrigin("capacitor://localhost")).toBe(true);
     expect(isAllowedMindTrayOrigin("http://localhost:5173")).toBe(true);
     expect(isAllowedMindTrayOrigin("http://127.0.0.1:4173")).toBe(true);
     expect(isAllowedMindTrayOrigin("https://custom.mindtray.example", "https://custom.mindtray.example")).toBe(true);
 
     // Reject spoofed, nested, insecure, or unrelated origins
+    expect(isAllowedMindTrayOrigin("http://localhost")).toBe(false);
+    expect(isAllowedMindTrayOrigin("https://localhost.evil.com")).toBe(false);
     expect(isAllowedMindTrayOrigin("https://project-mindtray.pages.dev.evil.com")).toBe(false);
     expect(isAllowedMindTrayOrigin("http://pr-42.project-mindtray.pages.dev")).toBe(false);
     expect(isAllowedMindTrayOrigin("https://a.b.project-mindtray.pages.dev")).toBe(false);
@@ -761,6 +765,19 @@ describe("M4 Stateless .ics Proxy — SSRF Blocking & Zero-Log Hygiene", () => {
     expect(previewRes.headers.get("Access-Control-Allow-Origin")).toBe(
       "https://abc-123.project-mindtray.pages.dev",
     );
+
+    // Verify /api/ics-proxy returns scoped ACAO for Capacitor Android WebView origins
+    for (const capOrigin of ["https://localhost", "capacitor://localhost"]) {
+      const capRes = await handleIcsProxyRequest(
+        new Request(
+          "https://sync.example.com/api/ics-proxy?url=https%3A%2F%2Fcalendar.example.com%2Fbasic.ics",
+          { headers: { Origin: capOrigin } },
+        ),
+        { fetchImpl: okFetch, dnsResolver: publicDns },
+      );
+      expect(capRes.status).toBe(200);
+      expect(capRes.headers.get("Access-Control-Allow-Origin")).toBe(capOrigin);
+    }
   });
 
   it("resolves WebSocket sync URL from VITE_API_BASE_URL, legacy WS env vars, or same-origin fallback", () => {

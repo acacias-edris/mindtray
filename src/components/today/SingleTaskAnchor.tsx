@@ -10,7 +10,13 @@ import {
   X,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
+import { hapticCheckOff, hapticSelection } from "../../lib/haptics";
 import { fastSpatial, slowSpatial } from "../../lib/motion";
+import {
+  clearNativeOngoingTask,
+  isNativeAndroid,
+  pinNativeOngoingTask,
+} from "../../lib/nativeBridge";
 import type { Task } from "../../types/domain";
 
 interface DocumentPictureInPictureAPI {
@@ -111,6 +117,33 @@ export function SingleTaskAnchor({
       pipWindowRef.current = null;
     };
   }, []);
+
+  const pinnedTaskId = task?.id;
+  const pinnedTaskTitle = task?.title;
+  const pinnedTaskMicroStart = task?.microStart;
+  const pinnedTaskEstimate = task?.estimate;
+
+  // Mirror pinned task into the Android Ongoing Notification when running natively.
+  useEffect(() => {
+    if (!isNativeAndroid() || !pinnedTaskId || !pinnedTaskTitle) return;
+    const subtitleParts = [
+      timerRunning ? "Working" : "Paused",
+      pinnedTaskMicroStart
+        ? `2m start: ${pinnedTaskMicroStart}`
+        : pinnedTaskEstimate,
+    ].filter(Boolean);
+    void pinNativeOngoingTask({
+      taskId: pinnedTaskId,
+      title: pinnedTaskTitle,
+      subtitle: subtitleParts.join(" · "),
+    });
+  }, [
+    pinnedTaskId,
+    pinnedTaskTitle,
+    pinnedTaskMicroStart,
+    pinnedTaskEstimate,
+    timerRunning,
+  ]);
 
   const minutes = Math.floor(elapsedSeconds / 60);
   const seconds = elapsedSeconds % 60;
@@ -311,7 +344,10 @@ export function SingleTaskAnchor({
 
           <motion.button
             type="button"
-            onClick={() => onToggleTimer(!timerRunning, elapsedSeconds)}
+            onClick={() => {
+              void hapticSelection();
+              onToggleTimer(!timerRunning, elapsedSeconds);
+            }}
             aria-label={timerRunning ? "Pause focus timer" : "Resume focus timer"}
             whileTap={{ scale: 0.94 }}
             transition={fastSpatial}
@@ -330,6 +366,8 @@ export function SingleTaskAnchor({
           <motion.button
             type="button"
             onClick={() => {
+              void hapticCheckOff();
+              void clearNativeOngoingTask();
               closePip();
               setInAppPillOpen(false);
               onComplete(task.id);
@@ -345,6 +383,8 @@ export function SingleTaskAnchor({
           <motion.button
             type="button"
             onClick={() => {
+              void hapticSelection();
+              void clearNativeOngoingTask();
               closePip();
               setInAppPillOpen(false);
               onUnpin();

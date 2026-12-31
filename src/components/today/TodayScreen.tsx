@@ -15,6 +15,7 @@ import {
   Moon,
   Pin,
   Plus,
+  RefreshCw,
   Settings,
   Sun,
   Upload,
@@ -37,7 +38,15 @@ import {
   updateTaskTriage,
 } from "../../lib/db";
 import { clearRoomsDb } from "../../lib/hlc";
+import { hapticCheckOff, hapticSelection } from "../../lib/haptics";
 import { fastEffects, slowSpatial } from "../../lib/motion";
+import {
+  addTaskNotificationActionListener,
+  clearNativeOngoingTask,
+  getNativeUpcomingEvents,
+  isNativeAndroid,
+  pinNativeOngoingTask,
+} from "../../lib/nativeBridge";
 import {
   addDaysToLogicalDate,
   DEFAULT_ROLLOVER_HOUR,
@@ -119,7 +128,11 @@ export function TodayScreen({
   const [isDragOverIcs, setIsDragOverIcs] = useState(false);
   const [icsStatus, setIcsStatus] = useState<string | null>(null);
   const [icsError, setIcsError] = useState<string | null>(null);
+  const [isSyncingNativeCal, setIsSyncingNativeCal] = useState(false);
+  const [snoozeNotice, setSnoozeNotice] = useState<string | null>(null);
   const icsInputRef = useRef<HTMLInputElement | null>(null);
+  const snoozeTimerRef = useRef<number | null>(null);
+  const nativeAndroid = isNativeAndroid();
 
   const showQaSwitcher = import.meta.env.DEV;
   const rolloverHour = settings?.rolloverHour ?? DEFAULT_ROLLOVER_HOUR;
@@ -262,17 +275,23 @@ export function TodayScreen({
   };
 
   const handleToggleTask = async (taskId: string) => {
+    void hapticCheckOff();
     const updated = await toggleTaskCompleted(taskId);
     if (!updated) return;
     setTasks((prev) => prev.map((t) => (t.id === taskId ? updated : t)));
     if (updated.completed && settings?.pinnedTaskId === taskId) {
+      void clearNativeOngoingTask();
       const nextSettings = await setPinnedTask(null);
       setSettings(nextSettings);
     }
   };
 
   const handlePinTask = async (taskId: string) => {
+    void hapticSelection();
     const nextId = settings?.pinnedTaskId === taskId ? null : taskId;
+    if (nextId === null) {
+      void clearNativeOngoingTask();
+    }
     const nextSettings = await setPinnedTask(nextId);
     setSettings(nextSettings);
     setTasks((prev) =>
@@ -284,6 +303,13 @@ export function TodayScreen({
     nextRunning: boolean,
     elapsedSeconds: number,
   ) => {
+    if (nextRunning) {
+      setSnoozeNotice(null);
+      if (snoozeTimerRef.current !== null) {
+        window.clearTimeout(snoozeTimerRef.current);
+        snoozeTimerRef.current = null;
+      }
+    }
     const timestamp = Date.now();
     const nextSettings = await saveSettings({
       timerRunning: nextRunning,
@@ -295,12 +321,24 @@ export function TodayScreen({
   };
 
   const handleUnpin = async () => {
+    setSnoozeNotice(null);
+    if (snoozeTimerRef.current !== null) {
+      window.clearTimeout(snoozeTimerRef.current);
+      snoozeTimerRef.current = null;
+    }
+    void clearNativeOngoingTask();
     const nextSettings = await setPinnedTask(null);
     setSettings(nextSettings);
     setTasks((prev) => prev.map((t) => ({ ...t, pinned: false })));
   };
 
   const handleCompletePinned = async (taskId: string) => {
+    setSnoozeNotice(null);
+    if (snoozeTimerRef.current !== null) {
+      window.clearTimeout(snoozeTimerRef.current);
+      snoozeTimerRef.current = null;
+    }
+    void clearNativeOngoingTask();
     const updated = await toggleTaskCompleted(taskId);
     if (updated) {
       setTasks((prev) => prev.map((t) => (t.id === taskId ? updated : t)));
@@ -309,7 +347,108 @@ export function TodayScreen({
     setSettings(nextSettings);
   };
 
+  // Listen for Android Ongoing Notification "Done", "Snooze 15m", and swipe-dismiss events.
+  const latestPinnedRef = useRef<{
+    task: Task | null;
+    settings: UserSettings | null;
+  }>({ task: null, settings: null });
+  latestPinnedRef.current = { task: pinnedTask, settings };
+
+  useEffect(() => {
+    if (!nativeAndroid) return;
+    let active = true;
+    let removeFn: (() => Promise<void>) | null = null;
+
+    void addTaskNotificationActionListener((event) => {
+      if (!active) return;
+
+      if (event.action === "done") {
+        void hapticCheckOff();
+        void (async () => {
+          setSnoozeNotice(null);
+          const updated = await toggleTaskCompleted(event.taskId);
+          if (updated) {
+            setTasks((prev) =>
+              prev.map((t) => (t.id === event.taskId ? updated : t)),
+            );
+          }
+          const nextSettings = await setPinnedTask(null);
+          setSettings(nextSettings);
+        })();
+        return;
+      }
+
+      if (event.action === "snooze_15m") {
+        const currentSettings = latestPinnedRef.current.settings;
+        const nowMs = Date.now();
+        const elapsed =
+          currentSettings?.timerRunning && currentSettings.timerStartedAt
+            ? Math.max(
+                0,
+                Math.floor(
+                  currentSettings.timerAccumulatedSeconds +
+                    (nowMs - currentSettings.timerStartedAt) / 1000,
+                ),
+              )
+            : currentSettings?.timerAccumulatedSeconds ?? 0;
+
+        void saveSettings({
+          timerRunning: false,
+          timerStartedAt: null,
+          timerAccumulatedSeconds: elapsed,
+          updatedAt: nowMs,
+        }).then((next) => setSettings(next));
+
+        const minutes = event.snoozeMinutes ?? 15;
+        setSnoozeNotice(
+          `Snoozed for ${minutes}m — tap Resume or Re-pin anytime.`,
+        );
+
+        if (snoozeTimerRef.current !== null) {
+          window.clearTimeout(snoozeTimerRef.current);
+        }
+        snoozeTimerRef.current = window.setTimeout(() => {
+          snoozeTimerRef.current = null;
+          setSnoozeNotice(null);
+          const pinned = latestPinnedRef.current.task;
+          if (pinned && pinned.id === event.taskId) {
+            void pinNativeOngoingTask({
+              taskId: pinned.id,
+              title: pinned.title,
+              subtitle: pinned.microStart
+                ? `2m start: ${pinned.microStart}`
+                : "Paused · Focus Anchor",
+            });
+          }
+        }, minutes * 60_000);
+        return;
+      }
+
+      if (event.action === "dismissed") {
+        setSnoozeNotice(null);
+      }
+    }).then((handle) => {
+      if (!active) {
+        void handle.remove();
+        return;
+      }
+      removeFn = handle.remove;
+    });
+
+    return () => {
+      active = false;
+      if (snoozeTimerRef.current !== null) {
+        window.clearTimeout(snoozeTimerRef.current);
+        snoozeTimerRef.current = null;
+      }
+      if (removeFn) {
+        void removeFn();
+      }
+    };
+  }, [nativeAndroid]);
+
   const handleKeepInTop3 = async (task: Task) => {
+    void hapticSelection();
     const updated = await updateTaskTriage(task.id, {
       triageStatus: "top3",
       logicalDate: header.logicalDate,
@@ -319,6 +458,7 @@ export function TodayScreen({
   };
 
   const handleMoveToTomorrow = async (task: Task) => {
+    void hapticSelection();
     const updated = await updateTaskTriage(task.id, {
       triageStatus: "tomorrow",
       logicalDate: addDaysToLogicalDate(header.logicalDate, 1),
@@ -419,6 +559,48 @@ export function TodayScreen({
     setIcsStatus(`Added “${title}” with prep checklist.`);
     const refreshed = await getAllCalendarEvents();
     setEvents(refreshed);
+  };
+
+  const handleSyncNativeCalendars = async () => {
+    if (isSyncingNativeCal) return;
+    setIsSyncingNativeCal(true);
+    setIcsError(null);
+    setIcsStatus(null);
+    try {
+      const result = await getNativeUpcomingEvents(14);
+      if (!result.available) {
+        setIcsError("Phone calendar sync is available in the Android app.");
+        return;
+      }
+      if (result.reason) {
+        setIcsError(result.reason);
+        return;
+      }
+      if (result.events.length === 0) {
+        setIcsStatus("No upcoming phone calendar events found in the next 14 days.");
+        return;
+      }
+      for (const ev of result.events) {
+        const enriched: CalendarEvent = {
+          ...ev,
+          source: "native",
+          checklist:
+            ev.checklist.length > 0
+              ? ev.checklist
+              : suggestPrepChecklist(ev.title, stashItems),
+        };
+        await putCalendarEvent(enriched);
+      }
+      const refreshed = await getAllCalendarEvents();
+      setEvents(refreshed);
+      setIcsStatus(
+        `Synced ${result.events.length} phone ${result.events.length === 1 ? "event" : "events"} with prep checklists.`,
+      );
+    } catch {
+      setIcsError("Could not sync phone calendars. Check calendar permission in Settings.");
+    } finally {
+      setIsSyncingNativeCal(false);
+    }
   };
 
   return (
@@ -697,19 +879,48 @@ export function TodayScreen({
               onUnpin={() => void handleUnpin()}
             />
 
+            {snoozeNotice && pinnedTask && (
+              <p
+                role="status"
+                className="px-3 py-2 rounded-[14px] bg-[var(--status-amber-soft)] text-[var(--status-amber-text)] text-[12px] font-semibold"
+              >
+                {snoozeNotice}
+              </p>
+            )}
+
             <div className="pt-2 space-y-3">
-              <div className="flex items-center justify-between gap-2 px-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                 <h2 className="text-[12px] font-bold uppercase tracking-[0.06em] text-[var(--text-secondary)]">
                   Upcoming Prep
                 </h2>
-                <button
-                  type="button"
-                  onClick={() => icsInputRef.current?.click()}
-                  className="min-h-[44px] px-3 rounded-full bg-[var(--surface-container-low)] hover:bg-[var(--surface-container)] text-[12px] font-semibold text-[var(--accent-terracotta-text)] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-                >
-                  <Upload className="w-3.5 h-3.5 shrink-0" />
-                  <span>Import .ics</span>
-                </button>
+                <div className="flex items-center gap-2">
+                  {nativeAndroid && (
+                    <button
+                      type="button"
+                      onClick={() => void handleSyncNativeCalendars()}
+                      disabled={isSyncingNativeCal}
+                      className="min-h-[44px] px-3 rounded-full bg-[var(--accent-terracotta-soft)] text-[12px] font-semibold text-[var(--accent-terracotta-text)] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 transition-colors"
+                    >
+                      <RefreshCw
+                        className={`w-3.5 h-3.5 shrink-0 ${isSyncingNativeCal ? "animate-spin" : ""}`}
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {isSyncingNativeCal
+                          ? "Syncing…"
+                          : "Sync Phone Calendars"}
+                      </span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => icsInputRef.current?.click()}
+                    className="min-h-[44px] px-3 rounded-full bg-[var(--surface-container-low)] hover:bg-[var(--surface-container)] text-[12px] font-semibold text-[var(--accent-terracotta-text)] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <Upload className="w-3.5 h-3.5 shrink-0" />
+                    <span>Import .ics</span>
+                  </button>
+                </div>
                 <input
                   ref={icsInputRef}
                   type="file"

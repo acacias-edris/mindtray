@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { isAllowedMindTrayOrigin } from "./icsProxy";
 import {
   DELTA_LOG_RETENTION,
   MAX_PATCH_BATCH_SIZE,
@@ -171,6 +172,19 @@ export class HouseholdRoomDO extends DurableObject<Env> {
   }
 
   async fetch(request: Request): Promise<Response> {
+    const requestOrigin = request.headers.get("Origin");
+    if (
+      requestOrigin &&
+      !isAllowedMindTrayOrigin(requestOrigin, this.env.ALLOWED_ORIGIN)
+    ) {
+      return new Response(
+        JSON.stringify({
+          error: "Origin is not permitted for room sync.",
+        }),
+        { status: 403, headers: { "Content-Type": "application/json" } },
+      );
+    }
+
     const url = new URL(request.url);
 
     // Security Invariant 3: Never read or accept auth tokens in query strings.

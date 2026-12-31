@@ -31,6 +31,7 @@ import {
   seedDemoData,
 } from "./lib/db";
 import { clearRoomsDb } from "./lib/hlc";
+import { hapticSelection } from "./lib/haptics";
 import { fastSpatial } from "./lib/motion";
 import {
   DEFAULT_ROLLOVER_HOUR,
@@ -723,6 +724,7 @@ export function App() {
                   <button
                     type="button"
                     onClick={() => {
+                      void hapticSelection();
                       const entry = undoToast;
                       if (undoTimerRef.current !== null) {
                         window.clearTimeout(undoTimerRef.current);
